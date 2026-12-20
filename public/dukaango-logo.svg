@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" fill="none" role="img" aria-label="Dukaango Job Hub">
+  <defs>
+    <linearGradient id="dgBriefcaseBlue" x1="150" y1="32" x2="150" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0268D4" />
+      <stop offset="52%" stop-color="#00449B" />
+      <stop offset="100%" stop-color="#00245E" />
+    </linearGradient>
+    <linearGradient id="dgHandleBlue" x1="150" y1="24" x2="150" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#046AD8" />
+      <stop offset="100%" stop-color="#00357D" />
+    </linearGradient>
+    <linearGradient id="dgTealSwoosh" x1="18" y1="220" x2="296" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B5A0" />
+      <stop offset="55%" stop-color="#009080" />
+      <stop offset="100%" stop-color="#006A60" />
+    </linearGradient>
+    <linearGradient id="dgPillTeal" x1="276" y1="185" x2="668" y2="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00A896" />
+      <stop offset="58%" stop-color="#008378" />
+      <stop offset="100%" stop-color="#005D56" />
+    </linearGradient>
+  </defs>
+
+  <!-- Sweeping Teal Swoosh (Upper-Right behind briefcase) -->
+  <path
+    d="M214 54 C258 46, 294 74, 286 112 C280 134, 260 150, 244 158 C264 132, 268 96, 246 76 C236 66, 224 60, 214 54 Z"
+    fill="url(#dgTealSwoosh)"
+  />
+
+  <!-- Sweeping Teal Swoosh (Bottom-Left wrapping around briefcase) -->
+  <path
+    d="M72 128 C28 158, 12 206, 48 232 C84 256, 162 246, 226 210 C158 230, 88 232, 62 208 C42 190, 48 156, 72 128 Z"
+    fill="url(#dgTealSwoosh)"
+  />
+
+  <!-- Briefcase Handle -->
+  <path
+    d="M110 74 V54 C110 38, 122 28, 138 28 H174 C190 28, 202 38, 202 54 V74 H180 V56 C180 51, 176 48, 170 48 H142 C136 48, 132 51, 132 56 V74 Z"
+    fill="url(#dgHandleBlue)"
+  />
+
+  <!-- Briefcase Body -->
+  <rect x="64" y="68" width="184" height="148" rx="26" fill="url(#dgBriefcaseBlue)" />
+
+  <!-- Subtle Inner Top Highlight -->
+  <path
+    d="M84 74 H228 C236 74, 242 80, 242 88 V98 C206 86, 106 86, 70 98 V88 C70 80, 76 74, 84 74 Z"
+    fill="#1982EC"
+    opacity="0.35"
+  />
+
+  <!-- White Curved Briefcase Flap Line -->
+  <path
+    d="M64 126 Q156 96 248 126"
+    stroke="#FFFFFF"
+    stroke-width="7.5"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- Center White Clasp Buckle -->
+  <rect x="139" y="96" width="34" height="27" rx="7" fill="#FFFFFF" />
+
+  <!-- Left Person Silhouette -->
+  <circle cx="105" cy="147" r="14.5" fill="#FFFFFF" />
+  <path
+    d="M77 204 C77 180, 89 167, 105 167 C115 167, 123 172, 128 180 L121 204 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Right Person Silhouette -->
+  <circle cx="207" cy="147" r="14.5" fill="#FFFFFF" />
+  <path
+    d="M235 204 C235 180, 223 167, 207 167 C197 167, 189 172, 184 180 L191 204 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Center Leader Person Silhouette -->
+  <circle cx="156" cy="138" r="18" fill="#FFFFFF" />
+  <path
+    d="M119 208 C119 177, 134 162, 156 162 C178 162, 193 177, 193 208 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Center Person Navy Tie -->
+  <path
+    d="M150 163 H162 L159 172 L164 198 L156 208 L148 198 L153 172 Z"
+    fill="#003E8C"
+  />
+
+  <!-- Brand Wordmark: Dukaango -->
+  <text
+    x="284"
+    y="134"
+    fill="#071B36"
+    font-family="Poppins, Inter, system-ui, -apple-system, sans-serif"
+    font-size="88"
+    font-weight="900"
+    letter-spacing="-2.5"
+  >
+    Dukaango
+  </text>
+
+  <!-- Teal Pill Ribbon for Job Hub -->
+  <path
+    d="M312 150 H656 C672 150, 678 166, 666 184 L646 212 C636 225, 622 232, 604 232 H262 C254 232, 250 225, 254 216 L278 172 C286 158, 298 150, 312 150 Z"
+    fill="url(#dgPillTeal)"
+  />
+
+  <!-- Brand Submark: Job Hub -->
+  <text
+    x="300"
+    y="211"
+    fill="#FFFFFF"
+    font-family="Poppins, Inter, system-ui, -apple-system, sans-serif"
+    font-size="68"
+    font-weight="800"
+    letter-spacing="-1"
+  >
+    Job Hub
+  </text>
+</svg>

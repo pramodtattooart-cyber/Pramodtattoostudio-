@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Dukaango Job Hub App Icon">
+  <defs>
+    <linearGradient id="bgCard" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EEF6FF" />
+    </linearGradient>
+    <linearGradient id="briefcaseGrad" x1="256" y1="88" x2="256" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0268D4" />
+      <stop offset="52%" stop-color="#00449B" />
+      <stop offset="100%" stop-color="#00245E" />
+    </linearGradient>
+    <linearGradient id="handleGrad" x1="256" y1="68" x2="256" y2="165" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#046AD8" />
+      <stop offset="100%" stop-color="#00357D" />
+    </linearGradient>
+    <linearGradient id="swooshGrad" x1="48" y1="420" x2="468" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B8A2" />
+      <stop offset="55%" stop-color="#009080" />
+      <stop offset="100%" stop-color="#006A60" />
+    </linearGradient>
+  </defs>
+
+  <!-- Clean App Icon Backdrop -->
+  <rect width="512" height="512" rx="112" fill="url(#bgCard)" />
+
+  <!-- Upper-Right Teal Swoosh -->
+  <path
+    d="M342 114 C416 102, 474 146, 460 208 C450 246, 418 272, 392 286 C424 242, 432 184, 396 150 C380 134, 360 124, 342 114 Z"
+    fill="url(#swooshGrad)"
+  />
+
+  <!-- Bottom-Left Teal Swoosh -->
+  <path
+    d="M116 238 C46 286, 22 364, 80 408 C138 450, 262 434, 366 374 C256 406, 144 410, 102 370 C70 340, 78 284, 116 238 Z"
+    fill="url(#swooshGrad)"
+  />
+
+  <!-- Briefcase Handle -->
+  <path
+    d="M180 148 V116 C180 88, 200 72, 228 72 H284 C312 72, 332 88, 332 116 V148 H296 V120 C296 111, 289 106, 279 106 H233 C223 106, 216 111, 216 120 V148 Z"
+    fill="url(#handleGrad)"
+  />
+
+  <!-- Briefcase Body -->
+  <rect x="104" y="138" width="304" height="246" rx="44" fill="url(#briefcaseGrad)" />
+
+  <!-- Top Gloss -->
+  <path
+    d="M138 148 H374 C388 148, 398 158, 398 172 V188 C338 168, 174 168, 114 188 V172 C114 158, 124 148, 138 148 Z"
+    fill="#1982EC"
+    opacity="0.32"
+  />
+
+  <!-- White Curved Flap Line -->
+  <path
+    d="M104 234 Q256 184 408 234"
+    stroke="#FFFFFF"
+    stroke-width="13"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- White Center Clasp -->
+  <rect x="228" y="185" width="56" height="44" rx="12" fill="#FFFFFF" />
+
+  <!-- Left Person -->
+  <circle cx="172" cy="270" r="24" fill="#FFFFFF" />
+  <path
+    d="M126 364 C126 324, 146 303, 172 303 C188 303, 202 311, 210 324 L199 364 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Right Person -->
+  <circle cx="340" cy="270" r="24" fill="#FFFFFF" />
+  <path
+    d="M386 364 C386 324, 366 303, 340 303 C324 303, 310 311, 302 324 L313 364 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Center Person -->
+  <circle cx="256" cy="255" r="30" fill="#FFFFFF" />
+  <path
+    d="M195 370 C195 319, 220 294, 256 294 C292 294, 317 319, 317 370 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Center Person Blue Tie -->
+  <path
+    d="M246 296 H266 L261 311 L269 354 L256 370 L243 354 L251 311 Z"
+    fill="#003E8C"
+  />
+</svg>

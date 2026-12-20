@@ -1,0 +1,54 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'pramodtattooart@gmail.com' ||
+        request.auth.token.email == 'admin@jobconnect.pro'
+      );
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Private KYC & Identity Documents: NEVER public. Only the document owner or Admin may read/write.
+    match /kyc/{uid}/{allPaths=**} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow write: if (isAdmin() || isOwner(uid)) && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Private Business Diary Attachments & Voice Notes: Owner or Admin ONLY.
+    match /notebook/{uid}/{allPaths=**} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow write: if (isAdmin() || isOwner(uid)) && request.resource.size < 15 * 1024 * 1024;
+    }
+
+    // Training Videos & Thumbnails: Authenticated users may stream; ONLY Admin may upload/modify/delete.
+    match /training-videos/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() && request.resource.size < 250 * 1024 * 1024;
+    }
+
+    match /training-thumbnails/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Public Job Posters & Company Logos: Readable on job board; ONLY Admin may upload/modify/delete.
+    match /jobs/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Default Deny Everything Else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

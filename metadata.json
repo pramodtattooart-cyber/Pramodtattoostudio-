@@ -1,0 +1,8 @@
+{
+  "name": "studio-6357380951",
+  "description": "App imported from Firebase Studio",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
