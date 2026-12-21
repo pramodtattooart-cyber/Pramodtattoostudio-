@@ -42,7 +42,7 @@ import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useUser, useFirestore, useDoc, useCollection } from '@/firebase';
-import { collection, query, where, doc } from 'firebase/firestore';
+import { collection, query, where, doc, limit } from 'firebase/firestore';
 import { useVendorAuth } from '@/hooks/useVendorAuth';
 import { ContactSupportStrip } from '@/components/ContactSupportFooter';
 import { UserProfileButton } from '@/components/UserProfileButton';
@@ -86,18 +86,23 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const { currentUser, logout } = useVendorAuth();
   const router = useRouter();
 
+  const isPublicRoute =
+    ['/apply', '/j', '/login', '/admin-login', '/signup', '/terms', '/privacy', '/returns', '/policies', '/offline'].some(
+      (p) => pathname.startsWith(p)
+    ) || pathname === '/';
+
   const profileRef = useMemo(
-    () => (db && user ? doc(db, 'candidates', user.uid) : null),
-    [db, user]
+    () => (!isPublicRoute && db && user ? doc(db, 'candidates', user.uid) : null),
+    [isPublicRoute, db, user]
   );
   const { data: profile } = useDoc<any>(profileRef);
 
   const alertsQuery = useMemo(
     () =>
-      db && user
-        ? query(collection(db, 'notifications'), where('userId', '==', user.uid))
+      !isPublicRoute && db && user
+        ? query(collection(db, 'notifications'), where('userId', '==', user.uid), limit(50))
         : null,
-    [db, user]
+    [isPublicRoute, db, user]
   );
   const { data: alerts } = useCollection<any>(alertsQuery);
   const unreadAlertsCount = useMemo(
@@ -112,12 +117,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
     setIsMounted(true);
   }, []);
 
-  const isPublicRoute =
-    ['/apply', '/j', '/login', '/admin-login', '/signup', '/terms', '/privacy', '/returns', '/policies', '/offline'].some(
-      (p) => pathname.startsWith(p)
-    ) || pathname === '/';
-
-  if (!isMounted) {
+  if (!isMounted && !isPublicRoute) {
     return (
       <div className="min-h-[100dvh] bg-gradient-to-br from-sky-50 via-white to-indigo-50 flex flex-col items-center justify-center gap-6 px-4">
         <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-xl border-2 border-white">

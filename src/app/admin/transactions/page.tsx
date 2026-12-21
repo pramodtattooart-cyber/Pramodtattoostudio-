@@ -2,7 +2,7 @@
 'use client';
 
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -24,12 +24,16 @@ import {
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 
 export default function TransactionHistory() {
   const { user } = useUser();
   const db = useFirestore();
-  const { data: txns, loading } = useCollection<any>(db && user ? query(collection(db, 'transactions'), orderBy('createdAt', 'desc')) : null);
+  const txnsQuery = useMemo(
+    () => (db && user ? query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(200)) : null),
+    [db, user]
+  );
+  const { data: txns, loading } = useCollection<any>(txnsQuery);
   
   const [searchTerm, setSearchTerm] = useState('');
 

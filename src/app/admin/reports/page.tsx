@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { 
@@ -49,8 +49,16 @@ export default function RevenueReports() {
   const db = useFirestore();
   const [isClient, setIsClient] = useState(false);
 
-  const { data: txns, loading: txnLoading } = useCollection<any>(db && user ? collection(db, 'transactions') : null);
-  const { data: subscribers } = useCollection<any>(db && user ? collection(db, 'candidates') : null);
+  const txnsQuery = useMemo(
+    () => (db && user ? query(collection(db, 'transactions'), limit(250)) : null),
+    [db, user]
+  );
+  const candidatesQuery = useMemo(
+    () => (db && user ? query(collection(db, 'candidates'), limit(250)) : null),
+    [db, user]
+  );
+  const { data: txns, loading: txnLoading } = useCollection<any>(txnsQuery);
+  const { data: subscribers } = useCollection<any>(candidatesQuery);
 
   useEffect(() => setIsClient(true), []);
 

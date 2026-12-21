@@ -2,7 +2,7 @@
 'use client';
 
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, doc, updateDoc, query, orderBy } from 'firebase/firestore';
+import { collection, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -33,13 +33,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from '@/components/ui/input';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 
 export default function SubscriberDirectory() {
   const { user } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
-  const { data: subscribers, loading } = useCollection<any>(db && user ? collection(db, 'candidates') : null);
+  const subscribersQuery = useMemo(
+    () => (db && user ? query(collection(db, 'candidates'), limit(200)) : null),
+    [db, user]
+  );
+  const { data: subscribers, loading } = useCollection<any>(subscribersQuery);
   
   const [searchTerm, setSearchTerm] = useState('');
 

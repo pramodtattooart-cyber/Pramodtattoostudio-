@@ -6,6 +6,8 @@ import {
   collection,
   doc,
   setDoc,
+  query,
+  limit,
 } from 'firebase/firestore';
 import { useFirestore, useUser, useStorage, useCollection, useDoc } from '@/firebase';
 import { uploadMediaFile } from '@/lib/upload-media';
@@ -45,10 +47,16 @@ export default function AdminPaymentsPage() {
   const { user } = useUser();
   const { toast } = useToast();
 
-  const payoutsRef = useMemo(() => (db ? collection(db, 'payouts') : null), [db]);
+  const payoutsRef = useMemo(
+    () => (db ? query(collection(db, 'payouts'), limit(200)) : null),
+    [db]
+  );
   const { data: rawPayouts, loading: payoutsLoading } = useCollection<any>(payoutsRef);
 
-  const txnsRef = useMemo(() => (db ? collection(db, 'transactions') : null), [db]);
+  const txnsRef = useMemo(
+    () => (db ? query(collection(db, 'transactions'), limit(200)) : null),
+    [db]
+  );
   const { data: rawTransactions, loading: txnsLoading } = useCollection<any>(txnsRef);
 
   const gatewaysRef = useMemo(() => (db ? collection(db, 'payment_gateways') : null), [db]);

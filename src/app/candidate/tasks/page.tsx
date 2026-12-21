@@ -1,9 +1,9 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useUser, useDoc } from '@/firebase';
-import { collection, addDoc, doc, updateDoc, query, where } from 'firebase/firestore';
+import { collection, addDoc, doc, updateDoc, query, where, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -28,9 +28,24 @@ export default function CandidateTasksPage() {
   const db = useFirestore();
   const { toast } = useToast();
   
-  const { data: campaigns, loading: campaignsLoading } = useCollection<Campaign>(db && user ? collection(db, 'campaigns') : null);
-  const { data: profile } = useDoc<CandidateProfile>(db && user ? doc(db, 'candidates', user.uid) : null);
-  const { data: myActivations } = useCollection<Activation>(db && user ? query(collection(db, 'activations'), where('candidateUid', '==', user.uid)) : null);
+  const campaignsQuery = useMemo(
+    () => (db && user ? query(collection(db, 'campaigns'), limit(100)) : null),
+    [db, user]
+  );
+  const profileRef = useMemo(
+    () => (db && user ? doc(db, 'candidates', user.uid) : null),
+    [db, user]
+  );
+  const activationsQuery = useMemo(
+    () =>
+      db && user
+        ? query(collection(db, 'activations'), where('candidateUid', '==', user.uid), limit(150))
+        : null,
+    [db, user]
+  );
+  const { data: campaigns, loading: campaignsLoading } = useCollection<Campaign>(campaignsQuery);
+  const { data: profile } = useDoc<CandidateProfile>(profileRef);
+  const { data: myActivations } = useCollection<Activation>(activationsQuery);
 
   const [activeTask, setActiveTask] = useState<Campaign | null>(null);
 

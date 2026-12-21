@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, doc, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, setDoc, query, limit } from 'firebase/firestore';
 import { evaluateAndSyncReferralEligibility } from '@/lib/referral-system';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -35,7 +35,10 @@ import Image from 'next/image';
 export default function JobApplicationsPage() {
   const { user } = useUser();
   const db = useFirestore();
-  const appsCollection = useMemo(() => (db && user ? collection(db, 'applications') : null), [db, user]);
+  const appsCollection = useMemo(
+    () => (db && user ? query(collection(db, 'applications'), limit(200)) : null),
+    [db, user]
+  );
   const { data: rawApps, loading } = useCollection<any>(appsCollection);
   const { toast } = useToast();
   const [selectedApp, setSelectedApp] = useState<any | null>(null);

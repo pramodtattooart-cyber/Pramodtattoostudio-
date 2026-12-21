@@ -21,7 +21,7 @@ import {
   Trophy
 } from 'lucide-react';
 import { useUser, useFirestore, useCollection } from '@/firebase';
-import { collection, query, where, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, doc, updateDoc, deleteDoc, limit } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +36,10 @@ export default function NotificationsPage() {
   const { user } = useUser();
   const db = useFirestore();
   const alertsQuery = useMemo(
-    () => (db && user ? query(collection(db, 'notifications'), where('userId', '==', user.uid)) : null),
+    () =>
+      db && user
+        ? query(collection(db, 'notifications'), where('userId', '==', user.uid), limit(100))
+        : null,
     [db, user]
   );
   const { data: rawAlerts, loading } = useCollection<any>(alertsQuery);

@@ -1,7 +1,7 @@
 // JobConnect Pro Service Worker — Safe App Shell & Offline Fallback
 // Strictly never caches private user/admin/worker data, Firebase auth, or API responses.
 
-const CACHE_VERSION = 'jcp-pwa-v2';
+const CACHE_VERSION = 'jcp-pwa-v3';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
@@ -75,10 +75,10 @@ function isPrivateOrApiRequest(url) {
 }
 
 function isStaticAsset(url) {
+  if (url.pathname.startsWith('/_next/')) return false;
   return (
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/images/') ||
-    /\.(png|jpg|jpeg|webp|svg|ico|woff2?|ttf|css)$/i.test(url.pathname)
+    /\.(png|jpg|jpeg|webp|svg|ico|woff2?|ttf)$/i.test(url.pathname)
   );
 }
 

@@ -284,13 +284,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   firebaseUser.phoneNumber ||
                   'Agent';
 
-                const ensured = await ensureAccountIds(db, {
-                  uid: firebaseUser.uid,
-                  displayName,
-                  email: firebaseUser.email || firestoreData.email,
-                  existingCandidateId: firestoreData.candidateId,
-                  existingReferralId: firestoreData.referralId,
-                });
+                const existingCandidateId =
+                  typeof firestoreData.candidateId === 'string' && firestoreData.candidateId.trim().length >= 4
+                    ? firestoreData.candidateId.trim()
+                    : '';
+                const existingReferralId =
+                  typeof firestoreData.referralId === 'string' && firestoreData.referralId.trim().length >= 4
+                    ? firestoreData.referralId.trim()
+                    : '';
+                const hasExistingIds = Boolean(existingCandidateId && existingReferralId);
+
+                let resolvedCandidateId = existingCandidateId;
+                let resolvedReferralId = existingReferralId;
+
+                if (!hasExistingIds) {
+                  const ensured = await ensureAccountIds(db, {
+                    uid: firebaseUser.uid,
+                    displayName,
+                    email: firebaseUser.email || firestoreData.email,
+                    existingCandidateId: firestoreData.candidateId,
+                    existingReferralId: firestoreData.referralId,
+                  });
+                  resolvedCandidateId = ensured.candidateId;
+                  resolvedReferralId = ensured.referralId;
+                }
 
                 const resolvedPhone = firebaseUser.phoneNumber || firestoreData.phone || '';
                 const phoneVerified = Boolean(firebaseUser.phoneNumber) || Boolean(firestoreData.phoneVerified && resolvedPhone);
@@ -298,12 +315,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   new Set([...(Array.isArray(firestoreData.authProviders) ? firestoreData.authProviders : []), ...providers])
                 );
 
-                // Keep verified status fields synchronized in Firestore without touching protected fields
+                // Keep verified status fields synchronized in the background without blocking login
                 if (
                   (firebaseUser.emailVerified && !firestoreData.emailVerified) ||
                   (firebaseUser.phoneNumber && (!firestoreData.phoneVerified || firestoreData.phone !== firebaseUser.phoneNumber))
                 ) {
-                  await setDoc(
+                  void setDoc(
                     docRef,
                     {
                       ...(firebaseUser.email ? { email: firebaseUser.email.toLowerCase() } : {}),
@@ -340,9 +357,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   },
                   createdAt: firestoreData.createdAt || firebaseUser.metadata?.creationTime || '',
                   myVendorId: firebaseUser.uid,
-                  referralId: ensured.referralId,
-                  candidateId: ensured.candidateId,
+                  referralId: resolvedReferralId,
+                  candidateId: resolvedCandidateId,
                 });
+
+                // Run referral code index sync once per session in the background
+                if (hasExistingIds) {
+                  const syncKey = `jcp-ids-synced-${firebaseUser.uid}-${resolvedCandidateId}-${resolvedReferralId}`;
+                  let alreadySynced = false;
+                  try {
+                    alreadySynced = typeof window !== 'undefined' && window.sessionStorage.getItem(syncKey) === '1';
+                  } catch {
+                    alreadySynced = false;
+                  }
+                  if (!alreadySynced) {
+                    void ensureAccountIds(db, {
+                      uid: firebaseUser.uid,
+                      displayName,
+                      email: firebaseUser.email || firestoreData.email,
+                      existingCandidateId: resolvedCandidateId,
+                      existingReferralId: resolvedReferralId,
+                    })
+                      .then(() => {
+                        try {
+                          if (typeof window !== 'undefined') window.sessionStorage.setItem(syncKey, '1');
+                        } catch {}
+                      })
+                      .catch(() => {});
+                  }
+                }
               } else {
                 // Note: For brand-new phone OTP signup mid-flow, wait briefly if user hasn't finished form —
                 // ensureAccountIds still safely generates permanent DG-AGT-... & DG-REF-... IDs once.

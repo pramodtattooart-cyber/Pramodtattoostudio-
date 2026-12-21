@@ -56,8 +56,8 @@ export default function nextConfig(phase: string): NextConfig {
       ],
     },
     onDemandEntries: {
-      maxInactiveAge: 15 * 1000,
-      pagesBufferLength: 2,
+      maxInactiveAge: 10 * 1000,
+      pagesBufferLength: 1,
     },
     experimental: {
       webpackMemoryOptimizations: true,
@@ -86,6 +86,9 @@ export default function nextConfig(phase: string): NextConfig {
       if (!dev) {
         // Avoid serializing huge webpack pack caches in RAM inside 4GB swapless containers.
         config.cache = false;
+      } else {
+        // Keep webpack dev cache bounded in memory instead of writing large pack files to RAM-backed tmpfs.
+        config.cache = { type: 'memory', maxGenerations: 1 };
       }
       if (isServer) {
         // Client Firebase SDK is never executed with gRPC on the server;

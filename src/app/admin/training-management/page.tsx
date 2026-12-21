@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef } from 'react';
 import { useFirestore, useCollection, useStorage, useUser } from '@/firebase';
-import { collection, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, updateDoc, query, limit } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -70,10 +70,16 @@ export default function AdminTrainingManagementPage() {
   const { user } = useUser();
   const { toast } = useToast();
 
-  const coursesQuery = useMemo(() => (db ? collection(db, 'training_courses') : null), [db]);
+  const coursesQuery = useMemo(
+    () => (db ? query(collection(db, 'training_courses'), limit(200)) : null),
+    [db]
+  );
   const { data: courses, loading } = useCollection<TrainingCourseItem>(coursesQuery);
 
-  const progressQuery = useMemo(() => (db ? collection(db, 'training_progress') : null), [db]);
+  const progressQuery = useMemo(
+    () => (db ? query(collection(db, 'training_progress'), limit(200)) : null),
+    [db]
+  );
   const { data: learnerProgress } = useCollection<TrainingUserSummary>(progressQuery);
 
   const [formData, setFormData] = useState(INITIAL_FORM);

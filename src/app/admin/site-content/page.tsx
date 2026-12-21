@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { collection, doc, setDoc, updateDoc, addDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, addDoc, query, limit } from 'firebase/firestore';
 import { useFirestore, useUser, useDoc, useCollection } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,10 @@ export default function AdminSiteContentPage() {
   const contactRef = useMemo(() => (db ? doc(db, 'site_settings', 'contact_support') : null), [db]);
   const { data: liveContact } = useDoc<any>(contactRef);
 
-  const ticketsRef = useMemo(() => (db ? collection(db, 'help_requests') : null), [db]);
+  const ticketsRef = useMemo(
+    () => (db ? query(collection(db, 'help_requests'), limit(150)) : null),
+    [db]
+  );
   const { data: rawTickets, loading: ticketsLoading } = useCollection<any>(ticketsRef);
 
   const [terms, setTerms] = useState('');

@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, query, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -100,9 +100,18 @@ export default function UserManagementPage() {
   const db = useFirestore();
   const { toast } = useToast();
 
-  const candidatesRef = useMemo(() => (db && user ? collection(db, 'candidates') : null), [db, user]);
-  const referralsRef = useMemo(() => (db && user ? collection(db, 'candidate_referrals') : null), [db, user]);
-  const commissionsRef = useMemo(() => (db && user ? collection(db, 'referral_commissions') : null), [db, user]);
+  const candidatesRef = useMemo(
+    () => (db && user ? query(collection(db, 'candidates'), limit(250)) : null),
+    [db, user]
+  );
+  const referralsRef = useMemo(
+    () => (db && user ? query(collection(db, 'candidate_referrals'), limit(250)) : null),
+    [db, user]
+  );
+  const commissionsRef = useMemo(
+    () => (db && user ? query(collection(db, 'referral_commissions'), limit(250)) : null),
+    [db, user]
+  );
 
   const { data: rawCandidates, loading } = useCollection<any>(candidatesRef);
   const { data: allReferrals } = useCollection<any>(referralsRef);

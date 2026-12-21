@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import type { FirebaseApp } from 'firebase/app';
 import type { Firestore } from 'firebase/firestore';
 import type { Auth } from 'firebase/auth';
@@ -28,8 +28,12 @@ export function FirebaseProvider({
   auth: Auth;
   storage: any; // Using any to avoid strict type mismatch with return types
 }) {
+  const value = useMemo(
+    () => ({ firebaseApp, firestore, auth, storage }),
+    [firebaseApp, firestore, auth, storage]
+  );
   return (
-    <FirebaseContext.Provider value={{ firebaseApp, firestore, auth, storage }}>
+    <FirebaseContext.Provider value={value}>
       {children}
     </FirebaseContext.Provider>
   );

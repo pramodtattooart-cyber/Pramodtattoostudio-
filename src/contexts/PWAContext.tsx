@@ -205,15 +205,43 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
           });
         });
 
-        reg.update().catch(() => {});
+        const isLocalhost =
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1';
+        if (!isLocalhost) {
+          reg.update().catch(() => {});
+        }
       } catch (err) {
         console.warn('Service worker registration skipped:', err);
       }
     };
 
-    registerSW();
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    let idleId: number | undefined;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(() => {
+        if (!cancelled) void registerSW();
+      }, { timeout: 2500 });
+    } else {
+      timerId = setTimeout(() => {
+        if (!cancelled) void registerSW();
+      }, 1500);
+    }
+
     return () => {
       cancelled = true;
+      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) {
+        clearTimeout(timerId);
+      }
     };
   }, []);
 
@@ -263,19 +291,34 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     return 'Installation Not Supported';
   }, [isInstalled, installing, deferredPrompt, platformInfo.platform]);
 
-  const value: PWAContextValue = {
-    config,
-    status,
-    platform: platformInfo.platform,
-    platformLabel: platformInfo.label,
-    isInstalled,
-    canPromptNatively: Boolean(deferredPrompt),
-    isOnline,
-    swRegistered,
-    updateAvailable: Boolean(waitingWorker),
-    triggerNativeInstall,
-    applyUpdate,
-  };
+  const value: PWAContextValue = useMemo(
+    () => ({
+      config,
+      status,
+      platform: platformInfo.platform,
+      platformLabel: platformInfo.label,
+      isInstalled,
+      canPromptNatively: Boolean(deferredPrompt),
+      isOnline,
+      swRegistered,
+      updateAvailable: Boolean(waitingWorker),
+      triggerNativeInstall,
+      applyUpdate,
+    }),
+    [
+      config,
+      status,
+      platformInfo.platform,
+      platformInfo.label,
+      isInstalled,
+      deferredPrompt,
+      isOnline,
+      swRegistered,
+      waitingWorker,
+      triggerNativeInstall,
+      applyUpdate,
+    ]
+  );
 
   return <PWAContext.Provider value={value}>{children}</PWAContext.Provider>;
 }

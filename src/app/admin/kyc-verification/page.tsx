@@ -2,7 +2,7 @@
 'use client';
 
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, query, limit } from 'firebase/firestore';
 import { evaluateAndSyncReferralEligibility } from '@/lib/referral-system';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -22,14 +22,18 @@ import {
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import type { CandidateProfile } from '@/lib/types';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import Image from 'next/image';
 
 export default function KycVerificationAdminPage() {
   const db = useFirestore();
   const { user } = useUser();
-  const { data: candidates, loading } = useCollection<CandidateProfile>(db ? collection(db, 'candidates') : null);
+  const candidatesQuery = useMemo(
+    () => (db ? query(collection(db, 'candidates'), limit(200)) : null),
+    [db]
+  );
+  const { data: candidates, loading } = useCollection<CandidateProfile>(candidatesQuery);
   const { toast } = useToast();
 
   const pendingKyc = candidates?.filter(c => c.kycStatus === 'Pending') || [];

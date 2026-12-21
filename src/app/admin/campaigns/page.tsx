@@ -1,9 +1,9 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, addDoc, doc, deleteDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, deleteDoc, query, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,7 +34,11 @@ import { cn } from '@/lib/utils';
 export default function CampaignManagerPage() {
   const { user } = useUser();
   const db = useFirestore();
-  const { data: campaigns, loading } = useCollection<Campaign>(db && user ? collection(db, 'campaigns') : null);
+  const campaignsQuery = useMemo(
+    () => (db && user ? query(collection(db, 'campaigns'), limit(150)) : null),
+    [db, user]
+  );
+  const { data: campaigns, loading } = useCollection<Campaign>(campaignsQuery);
   const { toast } = useToast();
   
   const [isDialogOpen, setIsDialogOpen] = useState(false);
