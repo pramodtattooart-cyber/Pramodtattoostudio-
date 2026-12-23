@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchPublicJobByCode } from '@/lib/public-job-fetch';
+import { ImageResponse } from 'next/og';
+import React from 'react';
+import { fetchLatestPublicJob, fetchPublicJobByCode } from '@/lib/public-job-fetch';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,7 +94,10 @@ export async function GET(
     return new NextResponse('Invalid job code', { status: 400 });
   }
 
-  const job = await fetchPublicJobByCode(cleanCode);
+  const job =
+    cleanCode.toLowerCase() === 'general'
+      ? await fetchLatestPublicJob()
+      : (await fetchPublicJobByCode(cleanCode)) || (await fetchLatestPublicJob());
   const rawPoster = job ? job.posterUrl || job.photoUrl || job.bannerUrl || '' : '';
 
   // Case 1: Inline base64 data URI -> serve raw image bytes so Facebook, Instagram, YouTube & WhatsApp crawlers display the poster thumbnail
@@ -138,30 +143,192 @@ export async function GET(
         });
       }
     } catch {
-      // Fall through to redirect / fallback card
+      // Fall through to generated PNG poster card
     }
-    return NextResponse.redirect(rawPoster, { status: 302 });
   }
 
-  // Case 3: Fallback branded SVG job poster
   const salaryText =
     job && (job.salaryMin > 0 || job.salaryMax > 0)
-      ? `Rs. ${job.salaryMin.toLocaleString('en-IN')} - ${job.salaryMax.toLocaleString('en-IN')}`
+      ? `Rs. ${job.salaryMin.toLocaleString('en-IN')} - ${job.salaryMax.toLocaleString('en-IN')} / ${job.salaryPeriod || 'Month'}`
       : 'Attractive Salary + Incentives';
+  const titleText = (job?.title || 'Job Opening — Direct Apply Now').slice(0, 64);
+  const companyText = (job?.companyName || 'Dukaango Job Hub • JobConnect Pro').slice(0, 50);
+  const locationText = (job?.location || 'Pan India').slice(0, 40);
+  const jobTypeText = (job?.jobType || 'Full Time').slice(0, 24);
 
-  const svg = buildFallbackPosterSvg({
-    title: job?.title || 'Job Opening — Apply Now',
-    company: job?.companyName || 'JobConnect Pro Partner',
-    location: job?.location || 'Pan India',
-    salary: salaryText,
-    jobType: job?.jobType || 'Full Time',
-  });
+  // Case 3: Crisp 1200x630 PNG job poster via ImageResponse (WhatsApp / Facebook / Telegram / X compatible)
+  try {
+    return new ImageResponse(
+      React.createElement(
+        'div',
+        {
+          style: {
+            width: '1200px',
+            height: '630px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '54px 64px',
+            background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%)',
+            color: '#ffffff',
+            fontFamily: 'sans-serif',
+          },
+        },
+        React.createElement(
+          'div',
+          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                backgroundColor: '#10b981',
+                color: '#ffffff',
+                padding: '12px 26px',
+                borderRadius: '999px',
+                fontSize: '22px',
+                fontWeight: 900,
+                letterSpacing: '2px',
+              },
+            },
+            'HIRING NOW • DIRECT APPLY FORM'
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                backgroundColor: 'rgba(255,255,255,0.16)',
+                color: '#e0f2fe',
+                padding: '10px 22px',
+                borderRadius: '14px',
+                fontSize: '20px',
+                fontWeight: 800,
+              },
+            },
+            jobTypeText.toUpperCase()
+          )
+        ),
+        React.createElement(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
+          React.createElement(
+            'div',
+            { style: { display: 'flex', fontSize: '28px', fontWeight: 800, color: '#7dd3fc' } },
+            companyText
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                fontSize: '56px',
+                fontWeight: 900,
+                lineHeight: 1.12,
+                color: '#ffffff',
+              },
+            },
+            titleText
+          )
+        ),
+        React.createElement(
+          'div',
+          { style: { display: 'flex', gap: '20px' } },
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                padding: '18px 28px',
+                borderRadius: '20px',
+                flex: 1,
+              },
+            },
+            React.createElement(
+              'div',
+              { style: { display: 'flex', fontSize: '16px', color: '#bae6fd', fontWeight: 700 } },
+              'SALARY / EARNING'
+            ),
+            React.createElement(
+              'div',
+              { style: { display: 'flex', fontSize: '30px', color: '#6ee7b7', fontWeight: 900, marginTop: '4px' } },
+              salaryText
+            )
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                padding: '18px 28px',
+                borderRadius: '20px',
+                minWidth: '340px',
+              },
+            },
+            React.createElement(
+              'div',
+              { style: { display: 'flex', fontSize: '16px', color: '#bae6fd', fontWeight: 700 } },
+              'JOB LOCATION'
+            ),
+            React.createElement(
+              'div',
+              { style: { display: 'flex', fontSize: '28px', color: '#ffffff', fontWeight: 900, marginTop: '4px' } },
+              locationText
+            )
+          )
+        ),
+        React.createElement(
+          'div',
+          { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                backgroundColor: '#10b981',
+                color: '#ffffff',
+                padding: '16px 34px',
+                borderRadius: '18px',
+                fontSize: '28px',
+                fontWeight: 900,
+              },
+            },
+            'APPLY DIRECTLY NOW ->'
+          ),
+          React.createElement(
+            'div',
+            { style: { display: 'flex', fontSize: '24px', fontWeight: 800, color: '#cbd5e1' } },
+            'DUKAANGO • JOBCONNECT PRO'
+          )
+        )
+      ),
+      {
+        width: 1200,
+        height: 630,
+        headers: {
+          'Cache-Control': 'public, max-age=1800, s-maxage=1800',
+        },
+      }
+    );
+  } catch {
+    const svg = buildFallbackPosterSvg({
+      title: titleText,
+      company: companyText,
+      location: locationText,
+      salary: salaryText,
+      jobType: jobTypeText,
+    });
 
-  return new NextResponse(svg, {
-    status: 200,
-    headers: {
-      'Content-Type': 'image/svg+xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=600, s-maxage=600',
-    },
-  });
+    return new NextResponse(svg, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=600, s-maxage=600',
+      },
+    });
+  }
 }

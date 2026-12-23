@@ -59,6 +59,7 @@ import Link from 'next/link';
 import { Label } from '@/components/ui/label';
 import { reserveUniqueReferId, syncWorkerDocument } from '@/lib/id-generator';
 import { resolveVendorSubscription } from '@/lib/vendor-subscription';
+import { DirectApplyPosterShareButton } from '@/components/DirectApplyPosterShareButton';
 import {
   DEFAULT_REFERRAL_CONFIG,
   type ReferralCommissionConfig,
@@ -865,6 +866,11 @@ export default function CandidateDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <DirectApplyPosterShareButton
+            variant="compact"
+            referralCode={referralCode}
+            label="Share Job + Poster"
+          />
           <Link
             href="/candidate/notebook"
             className="group inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-600 hover:via-orange-600 hover:to-rose-600 text-white border-2 border-amber-200/80 shadow-[0_5px_0_0_#9a3412,0_12px_24px_-6px_rgba(249,115,22,0.45)] hover:-translate-y-0.5 active:translate-y-0.5 transition-all"

@@ -172,6 +172,15 @@ export function DashboardShell({ children }: DashboardShellProps) {
       specialRowClass: 'border-amber-300 dark:border-amber-600/80',
       selectedTheme: 'blue',
     },
+    {
+      href: '/admin/script-notebook',
+      label: 'SCRIPT NOTEBOOK',
+      icon: FileText,
+      badge: 'NOTES',
+      pastelTile: 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700',
+      activeTile: 'bg-indigo-600 text-white border-indigo-400 shadow-indigo-500/30',
+      selectedTheme: 'blue',
+    },
     { type: 'separator', label: 'JOB SYSTEM • जॉब और ट्रेनिंग', dotColor: 'bg-sky-500' },
     {
       href: '/admin/jobs',
@@ -328,6 +337,15 @@ export function DashboardShell({ children }: DashboardShellProps) {
       specialBadgeClass: 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-sm',
       specialRowClass: 'border-amber-300 dark:border-amber-600/80',
       selectedTheme: 'green',
+    },
+    {
+      href: '/candidate/script-notebook',
+      label: 'SCRIPT NOTEBOOK',
+      icon: FileText,
+      badge: 'NOTES',
+      pastelTile: 'bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700',
+      activeTile: 'bg-indigo-600 text-white border-indigo-400 shadow-indigo-500/30',
+      selectedTheme: 'blue',
     },
     {
       href: '/candidate/id-card',

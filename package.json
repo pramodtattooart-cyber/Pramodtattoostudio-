@@ -6,8 +6,8 @@
     "dev": "NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS='--max-old-space-size=640' ./node_modules/.bin/next dev -p 3000 -H 0.0.0.0",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
-    "build": "rm -rf .next && NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS='--max-old-space-size=1024' ./node_modules/.bin/next build && cp -r public .next/standalone/public && cp -r .next/static .next/standalone/.next/static",
-    "start": "NODE_ENV=production HOSTNAME=0.0.0.0 PORT=${PORT:-3000} node .next/standalone/server.js",
+    "build": "NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS='--max-old-space-size=1280' ./node_modules/.bin/next build",
+    "start": "NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 ./node_modules/.bin/next start -H 0.0.0.0 -p ${PORT:-3000}",
     "lint": "./node_modules/.bin/next lint",
     "typecheck": "tsc --noEmit"
   },

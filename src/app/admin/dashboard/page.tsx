@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useVendorAuth } from '@/hooks/useVendorAuth';
 import { cn } from '@/lib/utils';
+import { DirectApplyPosterShareButton } from '@/components/DirectApplyPosterShareButton';
 
 function parseDateMs(value: any): number {
   if (!value) return 0;
@@ -122,6 +123,10 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
+            <DirectApplyPosterShareButton
+              variant="hero"
+              label="Share Job + Poster (Apply Form)"
+            />
             <Button
               asChild
               className="h-13 px-6 rounded-2xl bg-white text-indigo-900 hover:bg-slate-100 font-black uppercase text-xs tracking-wider shadow-xl border-b-4 border-indigo-200"

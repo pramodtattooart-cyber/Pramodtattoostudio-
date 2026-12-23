@@ -260,6 +260,43 @@ service cloud.firestore {
              isBoundedOptionalString(data, 'userName', 160);
     }
 
+    function isValidPhonebookContact(data) {
+      return data.keys().hasAll(['ownerUid', 'name', 'phone', 'category', 'labelName', 'labelColor', 'year', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'ownerName', 'ownerEmail', 'name', 'phone', 'altPhone', 'businessName', 'city', 'category', 'labelName', 'labelColor', 'year', 'note', 'createdAt', 'updatedAt']) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 25 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.labelName is string && data.labelName.size() >= 1 && data.labelName.size() <= 40 &&
+        data.labelColor in ['red', 'orange', 'amber', 'emerald', 'teal', 'blue', 'indigo', 'violet', 'pink', 'slate'] &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 40 &&
+        isBoundedOptionalString(data, 'ownerName', 120) &&
+        isBoundedOptionalString(data, 'ownerEmail', 160) &&
+        isBoundedOptionalString(data, 'altPhone', 25) &&
+        isBoundedOptionalString(data, 'businessName', 120) &&
+        isBoundedOptionalString(data, 'city', 80) &&
+        isBoundedOptionalString(data, 'note', 500);
+    }
+
+    function isValidScriptNote(data) {
+      return data.keys().hasAll(['ownerUid', 'title', 'category', 'colorTag', 'content', 'pinned', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'ownerName', 'ownerEmail', 'title', 'category', 'language', 'colorTag', 'content', 'fileName', 'pinned', 'createdAt', 'updatedAt']) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.colorTag in ['indigo', 'emerald', 'amber', 'rose', 'sky', 'slate'] &&
+        data.content is string && data.content.size() <= 100000 &&
+        data.pinned is bool &&
+        data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() >= 4 && data.updatedAt.size() <= 40 &&
+        isBoundedOptionalString(data, 'ownerName', 120) &&
+        isBoundedOptionalString(data, 'ownerEmail', 160) &&
+        isBoundedOptionalString(data, 'language', 32) &&
+        isBoundedOptionalString(data, 'fileName', 160);
+    }
+
     // =========================================================================
     // 3. ADMIN-ONLY SYSTEM CONFIG & PUBLIC READ-ONLY SITE SETTINGS
     // =========================================================================
@@ -293,7 +330,7 @@ service cloud.firestore {
       );
       allow update: if isAdmin() || (
         isAuthenticated() &&
-        request.resource.data.keys().hasOnly(['nextNumber', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nextNumber', 'updatedAt']) &&
         request.resource.data.nextNumber is int &&
         resource.data.nextNumber is int &&
         request.resource.data.nextNumber == resource.data.nextNumber + 1
@@ -793,6 +830,38 @@ service cloud.firestore {
       allow get: if isValidId(logId) && (isAdmin() || (isAuthenticated() && (resource == null || resource.data.ownerUid == request.auth.uid)));
       allow create: if isValidId(logId) && (isAdmin() || (isAuthenticated() && request.resource.data.ownerUid == request.auth.uid));
       allow update, delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Customer Phonebook Notebook (1,000+ contacts with color labels, categories & 3-year organization)
+    match /notebook_phonebook/{contactId} {
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow get: if isValidId(contactId) && (isAdmin() || (isAuthenticated() && (resource == null || resource.data.ownerUid == request.auth.uid)));
+      allow create: if isValidId(contactId) &&
+        isValidPhonebookContact(request.resource.data) &&
+        (isAdmin() || (isAuthenticated() && request.resource.data.ownerUid == request.auth.uid));
+      allow update: if isValidId(contactId) &&
+        isValidPhonebookContact(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'altPhone', 'businessName', 'city', 'category', 'labelName', 'labelColor', 'year', 'note', 'updatedAt']) &&
+        (isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid));
+      allow delete: if isValidId(contactId) &&
+        (isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid));
+    }
+
+    // Standalone Script Notebook (plain text scripts & templates, owner-isolated)
+    match /script_notes/{scriptId} {
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow get: if isValidId(scriptId) && (isAdmin() || (isAuthenticated() && (resource == null || resource.data.ownerUid == request.auth.uid)));
+      allow create: if isValidId(scriptId) &&
+        isValidScriptNote(request.resource.data) &&
+        (isAdmin() || (isAuthenticated() && request.resource.data.ownerUid == request.auth.uid));
+      allow update: if isValidId(scriptId) &&
+        isValidScriptNote(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'category', 'language', 'colorTag', 'content', 'fileName', 'pinned', 'updatedAt']) &&
+        (isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid));
+      allow delete: if isValidId(scriptId) &&
+        (isAdmin() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid));
     }
 
     // =========================================================================

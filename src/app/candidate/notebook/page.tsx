@@ -34,6 +34,7 @@ import { ClientStatusBadge, VerificationBadge } from '@/components/notebook/Stat
 import { ClientFormModal } from '@/components/notebook/ClientFormModal';
 import { VoiceNoteRecorder } from '@/components/notebook/VoiceNoteRecorder';
 import { FollowUpPanel } from '@/components/notebook/FollowUpPanel';
+import { PhonebookNotebook } from '@/components/notebook/PhonebookNotebook';
 import {
   ALL_CLIENT_STATUSES,
   CLIENT_STATUS_CONFIG,
@@ -58,7 +59,7 @@ export default function BusinessNotebookPage() {
   const { toast } = useToast();
   const listSectionRef = useRef<HTMLDivElement>(null);
 
-  const [activeTab, setActiveTab] = useState<'clients' | 'voice' | 'followups'>('clients');
+  const [activeTab, setActiveTab] = useState<'clients' | 'phonebook' | 'voice' | 'followups'>('clients');
   const [statusFilter, setStatusFilter] = useState<QuickFilterMode>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -349,6 +350,13 @@ export default function BusinessNotebookPage() {
             </Button>
             <Button
               type="button"
+              onClick={() => setActiveTab('phonebook')}
+              className="btn-3d-primary h-12 px-5 rounded-2xl text-white font-black uppercase text-xs border-0 gap-2"
+            >
+              <Phone className="h-4 w-4" /> Phonebook (1,000+)
+            </Button>
+            <Button
+              type="button"
               onClick={() => setActiveTab('voice')}
               className="btn-3d-crimson h-12 px-5 rounded-2xl text-white font-black uppercase text-xs border-0 gap-2"
             >
@@ -481,21 +489,40 @@ export default function BusinessNotebookPage() {
 
           <button
             type="button"
-            onClick={() => handleStatCardClick('PENDING_VERIFICATION')}
+            onClick={() => setActiveTab('phonebook')}
             className={`rounded-2xl px-4 py-3.5 font-black uppercase text-xs flex items-center justify-center gap-2 whitespace-nowrap col-span-2 sm:col-span-1 ${
-              activeTab === 'clients' && statusFilter === 'PENDING_VERIFICATION'
-                ? 'btn-3d-primary text-white'
+              activeTab === 'phonebook'
+                ? 'btn-3d-emerald text-white ring-2 ring-emerald-300'
                 : 'sidebar-3d-box text-slate-900 dark:text-white'
             }`}
           >
-            <Clock className="h-4 w-4 shrink-0" />
-            <span className="truncate">Pending Verify ({stats.pendingVerificationCount})</span>
+            <Phone className="h-4 w-4 shrink-0" />
+            <span className="truncate">Phonebook (1,000+)</span>
           </button>
         </div>
       </div>
 
       {/* MAIN WORKSPACE CONTENT */}
       <div ref={listSectionRef} className="space-y-5">
+        {activeTab === 'phonebook' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black uppercase text-slate-950 dark:text-white flex items-center gap-2">
+                <Phone className="h-5 w-5 text-emerald-600" /> Customer Phonebook Notebook
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setActiveTab('clients')}
+                className="rounded-xl font-black uppercase text-xs border-2"
+              >
+                Back to Client List
+              </Button>
+            </div>
+            <PhonebookNotebook mode="owner" ownerName={vendorProfile.name} />
+          </div>
+        )}
+
         {activeTab === 'voice' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">

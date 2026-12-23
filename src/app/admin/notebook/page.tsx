@@ -34,6 +34,7 @@ import {
   Download,
 } from 'lucide-react';
 import { ClientStatusBadge, VerificationBadge } from '@/components/notebook/StatusBadge';
+import { PhonebookNotebook } from '@/components/notebook/PhonebookNotebook';
 import {
   ALL_CLIENT_STATUSES,
   CLIENT_STATUS_CONFIG,
@@ -56,6 +57,7 @@ export default function AdminNotebookManagementPage() {
   const db = useFirestore();
   const { toast } = useToast();
 
+  const [activeView, setActiveView] = useState<'crm' | 'phonebook'>('phonebook');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [verificationFilter, setVerificationFilter] = useState<string>('ALL');
@@ -422,6 +424,39 @@ export default function AdminNotebookManagementPage() {
         </div>
       </div>
 
+      {/* VIEW SWITCHER: PHONEBOOK NOTEBOOK (1,000+) & CLIENT CRM */}
+      <div className="box-3d-global rounded-[24px] p-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveView('phonebook')}
+          className={`flex-1 min-w-[200px] h-12 px-5 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2 transition-all ${
+            activeView === 'phonebook'
+              ? 'btn-3d-emerald text-white shadow'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-2 border-slate-200 dark:border-slate-700'
+          }`}
+        >
+          <Phone className="h-4 w-4" /> Phonebook Notebook (1,000+)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('crm')}
+          className={`flex-1 min-w-[200px] h-12 px-5 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2 transition-all ${
+            activeView === 'crm'
+              ? 'btn-3d-primary text-white shadow'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-2 border-slate-200 dark:border-slate-700'
+          }`}
+        >
+          <BookCheck className="h-4 w-4" /> Client CRM &amp; Verification ({kpis.total})
+        </button>
+      </div>
+
+      {activeView === 'phonebook' ? (
+        <PhonebookNotebook
+          mode="admin"
+          ownerName={user?.displayName || user?.email || 'Admin'}
+        />
+      ) : (
+        <>
       {/* COLORFUL 3D ADMIN KPI CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="box-3d-blue rounded-2xl p-4 space-y-1">
@@ -787,6 +822,8 @@ export default function AdminNotebookManagementPage() {
           )}
         </DialogContent>
       </Dialog>
+        </>
+      )}
     </div>
   );
 }

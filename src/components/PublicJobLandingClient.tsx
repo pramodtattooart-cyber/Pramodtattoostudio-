@@ -18,7 +18,6 @@ import {
   Users,
   ChevronRight,
   CheckCircle2,
-  Share2,
   Copy,
   Check,
   Loader2,
@@ -34,6 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { UserProfileButton } from '@/components/UserProfileButton';
 import { BrandLogo } from '@/components/BrandLogo';
 import { InstallAppButton } from '@/components/pwa/InstallAppButton';
+import { DirectApplyPosterShareButton } from '@/components/DirectApplyPosterShareButton';
 
 interface PublicJobLandingClientProps {
   initialJob: PublicJobRecord | null;
@@ -151,7 +151,7 @@ export function PublicJobLandingClient({ initialJob, code }: PublicJobLandingCli
 
   const getCurrentShareUrl = () => {
     if (typeof window === 'undefined') return '';
-    return window.location.href;
+    return `${window.location.origin}${applyFormHref}`;
   };
 
   const getShareCaption = () => {
@@ -171,28 +171,12 @@ export function PublicJobLandingClient({ initialJob, code }: PublicJobLandingCli
       .then(() => {
         setCopied(true);
         toast({
-          title: 'Job Link Copied!',
-          description: 'अब आप इसे Facebook, Instagram, YouTube या WhatsApp पर पोस्ट कर सकते हैं — पोस्टर थंबनेल अपने-आप दिखेगा।',
+          title: 'Direct Apply Link Copied!',
+          description: 'अब आप इसे Facebook, Instagram, YouTube या WhatsApp पर पोस्ट कर सकते हैं — सीधे Apply Form खुलेगा और पोस्टर भी दिखेगा।',
         });
         setTimeout(() => setCopied(false), 2500);
       })
       .catch(() => {});
-  };
-
-  const handleNativeShare = () => {
-    const url = getCurrentShareUrl();
-    const text = getShareCaption();
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      navigator
-        .share({
-          title: job?.title || 'Job Opening — Apply Now',
-          text,
-          url,
-        })
-        .catch(() => handleCopyLink());
-    } else {
-      handleCopyLink();
-    }
   };
 
   if (loading) {
@@ -231,8 +215,9 @@ export function PublicJobLandingClient({ initialJob, code }: PublicJobLandingCli
   }
 
   const posterSrc = job.posterUrl || job.photoUrl || job.bannerUrl || '';
-  const encodedShareUrl = typeof window !== 'undefined' ? encodeURIComponent(window.location.href) : '';
-  const encodedCaption = typeof window !== 'undefined' ? encodeURIComponent(getShareCaption()) : '';
+  const directApplyFullUrl = getCurrentShareUrl();
+  const encodedShareUrl = directApplyFullUrl ? encodeURIComponent(directApplyFullUrl) : '';
+  const encodedCaption = directApplyFullUrl ? encodeURIComponent(getShareCaption()) : '';
 
   return (
     <div className="min-h-[100dvh] w-full bg-gradient-to-br from-sky-50 via-white to-indigo-50 text-slate-900 pb-24 sm:pb-14">
@@ -296,14 +281,12 @@ export function PublicJobLandingClient({ initialJob, code }: PublicJobLandingCli
                   Apply Now (सीधे आवेदन करें) <ChevronRight className="ml-2 h-6 w-6" />
                 </Link>
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleNativeShare}
-                className="h-16 px-6 rounded-2xl border-2 border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 font-black uppercase text-xs tracking-wider shrink-0"
-              >
-                <Share2 className="h-5 w-5 mr-2" /> Share Poster Link
-              </Button>
+              <DirectApplyPosterShareButton
+                job={job}
+                referralCode={cleanRef}
+                className="h-16 px-6 rounded-2xl shrink-0"
+                label="Share Poster + Direct Form"
+              />
             </div>
 
             {/* Key Stats Strip */}

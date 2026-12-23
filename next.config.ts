@@ -6,53 +6,26 @@ export default function nextConfig(phase: string): NextConfig {
 
   return {
     distDir: isDevServer ? '.next-dev' : '.next',
-    output: 'standalone',
     productionBrowserSourceMaps: false,
-    serverExternalPackages: ['firebase-admin'],
+    serverExternalPackages: [
+      'firebase-admin',
+      '@google/genai',
+      'genkit',
+      '@genkit-ai/googleai',
+      '@genkit-ai/next',
+    ],
     outputFileTracingExcludes: {
       '*': [
-        'node_modules/@swc/core*',
-        'node_modules/@esbuild*',
-        'node_modules/esbuild*',
-        'node_modules/typescript*',
-        'node_modules/eslint*',
-        'node_modules/caniuse-lite/**',
-        'node_modules/genkit*',
         'node_modules/@genkit-ai/**',
-        'node_modules/@opentelemetry/sdk-*/**',
-        'node_modules/@opentelemetry/exporter-*/**',
-        'node_modules/@opentelemetry/otlp-*/**',
+        'node_modules/genkit*/**',
         'node_modules/@google-cloud/**',
-        'node_modules/google-gax/**',
+        'node_modules/@opentelemetry/**',
         'node_modules/@grpc/**',
-        'node_modules/protobufjs/**',
-        'node_modules/firebase-admin/lib/firestore/**',
-        'node_modules/firebase-admin/lib/storage/**',
-        'node_modules/firebase-admin/lib/messaging/**',
-        'node_modules/firebase-admin/lib/database/**',
-        'node_modules/firebase-admin/lib/machine-learning/**',
-        'node_modules/firebase-admin/lib/remote-config/**',
-        'node_modules/firebase-admin/lib/security-rules/**',
-        'node_modules/tailwindcss*',
-        'node_modules/@img/sharp*',
-        'node_modules/sharp*',
+        'node_modules/recharts/**',
         'node_modules/xlsx/**',
         'node_modules/jspdf*/**',
-        'node_modules/recharts/**',
-        'node_modules/lucide-react/**',
-        'node_modules/@radix-ui/**',
-        'node_modules/date-fns/**',
-        'node_modules/react-day-picker/**',
-        'node_modules/react-slick/**',
         'node_modules/slick-carousel/**',
-        'node_modules/react-signature-canvas/**',
-        'node_modules/qrcode.react/**',
-        'node_modules/react-qr-code/**',
-        'node_modules/lodash/**',
-        'public/**',
-        '.next/cache/**',
-        '.next-dev/**',
-        '.git/**',
+        'public/images/**',
       ],
     },
     onDemandEntries: {
@@ -60,14 +33,14 @@ export default function nextConfig(phase: string): NextConfig {
       pagesBufferLength: 1,
     },
     experimental: {
-      webpackMemoryOptimizations: true,
+      webpackMemoryOptimizations: false,
       webpackBuildWorker: false,
       parallelServerCompiles: false,
       parallelServerBuildTraces: false,
       serverMinification: false,
       preloadEntriesOnStart: false,
-      cpus: 1,
-      staticGenerationMaxConcurrency: 1,
+      cpus: 4,
+      staticGenerationMaxConcurrency: 4,
       optimizePackageImports: [
         'lucide-react',
         'recharts',
@@ -76,19 +49,34 @@ export default function nextConfig(phase: string): NextConfig {
         'firebase/firestore',
         'firebase/auth',
         'firebase/storage',
+        '@radix-ui/react-accordion',
+        '@radix-ui/react-alert-dialog',
+        '@radix-ui/react-avatar',
+        '@radix-ui/react-checkbox',
         '@radix-ui/react-dialog',
-        '@radix-ui/react-select',
         '@radix-ui/react-dropdown-menu',
+        '@radix-ui/react-label',
+        '@radix-ui/react-popover',
+        '@radix-ui/react-radio-group',
+        '@radix-ui/react-scroll-area',
+        '@radix-ui/react-select',
+        '@radix-ui/react-separator',
+        '@radix-ui/react-slider',
+        '@radix-ui/react-switch',
         '@radix-ui/react-tabs',
+        '@radix-ui/react-toast',
+        '@radix-ui/react-tooltip',
       ],
     },
     webpack: (config, { isServer, dev }) => {
-      if (!dev) {
-        // Avoid serializing huge webpack pack caches in RAM inside 4GB swapless containers.
-        config.cache = false;
-      } else {
+      if (dev) {
         // Keep webpack dev cache bounded in memory instead of writing large pack files to RAM-backed tmpfs.
         config.cache = { type: 'memory', maxGenerations: 1 };
+      } else {
+        // Bound webpack memory generations during production builds while letting Next persist .next/cache on disk.
+        if (config.cache && typeof config.cache === 'object') {
+          config.cache.maxMemoryGenerations = 1;
+        }
       }
       if (isServer) {
         // Client Firebase SDK is never executed with gRPC on the server;

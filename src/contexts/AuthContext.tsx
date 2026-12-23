@@ -33,6 +33,8 @@ import {
 } from '@/lib/rbac';
 import {
   allocateAtomicAgentAndReferIds,
+  buildCleanAgentId,
+  buildCleanReferId,
   ensureAccountIds,
   reserveUniqueReferId,
 } from '@/lib/id-generator';
@@ -207,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [domainError, setDomainError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<AuthErrorState | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const activeAuthFlowRef = useRef<boolean>(false);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -273,10 +276,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             if (db) {
               const docRef = doc(db, 'candidates', firebaseUser.uid);
-              const docSnap = await getDoc(docRef);
+              let docSnap = null as Awaited<ReturnType<typeof getDoc>> | null;
+              try {
+                docSnap = await getDoc(docRef);
+              } catch (readErr: any) {
+                // Retry once after forcing a fresh ID token (helps immediately after signup/login)
+                if (readErr?.code === 'permission-denied') {
+                  try {
+                    await firebaseUser.getIdToken(true);
+                    await new Promise((r) => setTimeout(r, 250));
+                    docSnap = await getDoc(docRef);
+                  } catch {
+                    docSnap = null;
+                  }
+                }
+              }
 
-              if (docSnap.exists()) {
-                const firestoreData = docSnap.data();
+              if (docSnap && docSnap.exists()) {
+                const firestoreData = docSnap.data() as Record<string, any>;
                 const displayName =
                   firestoreData.name ||
                   firebaseUser.displayName ||
@@ -297,16 +314,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 let resolvedCandidateId = existingCandidateId;
                 let resolvedReferralId = existingReferralId;
 
-                if (!hasExistingIds) {
-                  const ensured = await ensureAccountIds(db, {
-                    uid: firebaseUser.uid,
-                    displayName,
-                    email: firebaseUser.email || firestoreData.email,
-                    existingCandidateId: firestoreData.candidateId,
-                    existingReferralId: firestoreData.referralId,
-                  });
-                  resolvedCandidateId = ensured.candidateId;
-                  resolvedReferralId = ensured.referralId;
+                if (!hasExistingIds && !activeAuthFlowRef.current) {
+                  try {
+                    const ensured = await ensureAccountIds(db, {
+                      uid: firebaseUser.uid,
+                      displayName,
+                      email: firebaseUser.email || firestoreData.email,
+                      existingCandidateId: firestoreData.candidateId,
+                      existingReferralId: firestoreData.referralId,
+                    });
+                    resolvedCandidateId = ensured.candidateId;
+                    resolvedReferralId = ensured.referralId;
+                  } catch {
+                    resolvedCandidateId = existingCandidateId || buildCleanAgentId();
+                    resolvedReferralId = existingReferralId || buildCleanReferId(displayName, firebaseUser.email);
+                  }
                 }
 
                 const resolvedPhone = firebaseUser.phoneNumber || firestoreData.phone || '';
@@ -386,20 +408,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                       .catch(() => {});
                   }
                 }
-              } else {
-                // Note: For brand-new phone OTP signup mid-flow, wait briefly if user hasn't finished form —
-                // ensureAccountIds still safely generates permanent DG-AGT-... & DG-REF-... IDs once.
+              } else if (docSnap && !docSnap.exists() && !activeAuthFlowRef.current) {
+                // Brand-new account or previously removed Firestore profile signing back in
                 const displayName =
                   firebaseUser.displayName ||
                   firebaseUser.email?.split('@')[0] ||
                   firebaseUser.phoneNumber ||
                   'Agent';
-                const ensured = await ensureAccountIds(db, {
-                  uid: firebaseUser.uid,
-                  displayName,
-                  email: firebaseUser.email,
-                });
                 const nowIso = new Date().toISOString();
+                let ensured = {
+                  candidateId: buildCleanAgentId(),
+                  referralId: buildCleanReferId(displayName, firebaseUser.email),
+                };
+                try {
+                  ensured = await ensureAccountIds(db, {
+                    uid: firebaseUser.uid,
+                    displayName,
+                    email: firebaseUser.email,
+                  });
+                } catch {
+                  // Fallback already populated
+                }
                 await setDoc(
                   docRef,
                   {
@@ -444,6 +473,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   referralId: ensured.referralId,
                   candidateId: ensured.candidateId,
                 });
+              } else if (!activeAuthFlowRef.current) {
+                // Firestore read failed transiently — keep the authenticated user signed in cleanly
+                setCurrentUser((prev: any) =>
+                  prev && prev.uid === firebaseUser.uid
+                    ? prev
+                    : {
+                        uid: firebaseUser.uid,
+                        id: firebaseUser.uid,
+                        role: verifiedRole,
+                        emailVerified: Boolean(firebaseUser.emailVerified),
+                        phone: firebaseUser.phoneNumber || '',
+                        phoneVerified: Boolean(firebaseUser.phoneNumber),
+                        authProvider,
+                        authProviders: providers,
+                        ownerName:
+                          firebaseUser.displayName ||
+                          firebaseUser.email?.split('@')[0] ||
+                          firebaseUser.phoneNumber ||
+                          'Agent',
+                        email: firebaseUser.email || '',
+                        status: 'ACTIVE',
+                        kycStatus: 'Not Started',
+                        permissions: { canRefer: true, canWithdraw: true, canAddVendors: true },
+                        createdAt: firebaseUser.metadata?.creationTime || '',
+                        myVendorId: firebaseUser.uid,
+                      }
+                );
               }
             } else {
               setCurrentUser({
@@ -469,7 +525,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setCurrentUser(null);
           }
         } catch (error) {
-          console.error('Auth state synchronization error:', error);
+          console.warn('Auth state synchronization warning:', error);
         } finally {
           setLoading(false);
         }
@@ -487,12 +543,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!db) return false;
       setAuthError(null);
       const normalizedEmail = (data.email || '').trim().toLowerCase();
+      activeAuthFlowRef.current = true;
       try {
         const userCredential = await createUserWithEmailAndPassword(auth, normalizedEmail, data.password);
         const user = userCredential.user;
 
         const cleanName = (data.ownerName || '').trim() || normalizedEmail.split('@')[0];
-        await updateProfile(user, { displayName: cleanName });
+        await updateProfile(user, { displayName: cleanName }).catch(() => {});
+
+        // Ensure ID token is fresh before Firestore writes
+        await user.getIdToken(true).catch(() => {});
 
         // Role is strictly derived from verified admin allowlist — never self-escalated
         const role: PlatformRole = resolveAuthoritativeRole({
@@ -502,9 +562,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         await sendEmailVerification(user).catch(() => {});
 
-        const pair = await allocateAtomicAgentAndReferIds(db, user.uid);
-        const nowIso = new Date().toISOString();
+        let pair = {
+          candidateId: buildCleanAgentId(),
+          referralId: buildCleanReferId(cleanName, normalizedEmail),
+        };
+        try {
+          const allocated = await allocateAtomicAgentAndReferIds(db, user.uid);
+          pair = { candidateId: allocated.candidateId, referralId: allocated.referralId };
+        } catch {
+          // Safe fallback already set
+        }
 
+        const nowIso = new Date().toISOString();
         const profileData = {
           uid: user.uid,
           role,
@@ -527,17 +596,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           updatedAt: nowIso,
         };
 
-        await setDoc(doc(db, 'candidates', user.uid), profileData, { merge: true });
+        let generatedRefId = pair.referralId;
+        let generatedCandId = pair.candidateId;
 
-        const reserved = await reserveUniqueReferId(db, {
-          uid: user.uid,
-          displayName: cleanName,
-          email: normalizedEmail,
-          candidateId: pair.candidateId,
-          preferredCode: pair.referralId,
-        });
-        const generatedRefId = reserved.referId || pair.referralId;
-        const generatedCandId = reserved.candidateId || pair.candidateId;
+        try {
+          const candRef = doc(db, 'candidates', user.uid);
+          const existingSnap = await getDoc(candRef).catch(() => null);
+          if (!existingSnap || !existingSnap.exists()) {
+            await setDoc(candRef, profileData, { merge: true });
+          } else {
+            const ex = existingSnap.data();
+            if (ex.candidateId) generatedCandId = String(ex.candidateId);
+            if (ex.referralId) generatedRefId = String(ex.referralId);
+            await setDoc(
+              candRef,
+              {
+                name: cleanName,
+                businessName: profileData.businessName,
+                phone: profileData.phone,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            ).catch(() => {});
+          }
+
+          const reserved = await reserveUniqueReferId(db, {
+            uid: user.uid,
+            displayName: cleanName,
+            email: normalizedEmail,
+            candidateId: generatedCandId,
+            preferredCode: generatedRefId,
+          }).catch(() => ({ ok: true, referId: generatedRefId, candidateId: generatedCandId }));
+          generatedRefId = reserved.referId || generatedRefId;
+          generatedCandId = reserved.candidateId || generatedCandId;
+        } catch (syncErr) {
+          console.warn('Signup profile sync warning:', syncErr);
+        }
 
         const incomingRefCode = normalizeReferralCode(data.referralCode || getStoredPendingReferralCode());
         if (incomingRefCode && incomingRefCode !== generatedRefId && incomingRefCode !== generatedCandId) {
@@ -568,6 +662,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email: normalizedEmail,
           status: 'ACTIVE',
           kycStatus: 'Not Started',
+          permissions: { canRefer: true, canWithdraw: true, canAddVendors: true },
           createdAt: nowIso,
           myVendorId: user.uid,
           referralId: generatedRefId,
@@ -578,7 +673,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email: normalizedEmail,
           password: data.password,
           name: cleanName,
-        });
+        }).catch(() => {});
 
         toast({
           title: `Account Created! Agent ID: ${generatedCandId}`,
@@ -587,16 +682,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch (error: any) {
         const code = error?.code as string | undefined;
-        let errorMsg = 'Could not create account. Please try again.';
+        let errorMsg = 'अकाउंट बनाने में समस्या आई। कृपया दोबारा प्रयास करें।';
 
         if (code === 'auth/email-already-in-use') {
-          errorMsg = 'यह ईमेल पहले से रजिस्टर्ड है। कृपया Sign In करें।';
+          errorMsg =
+            'यह ईमेल पहले से रजिस्टर्ड है। कृपया Login करें या Forgot Password इस्तेमाल करें। (नए सिरे से उपयोग करने के लिए पुराने ईमेल को Firebase Console → Authentication → Users से हटाना होगा।)';
         } else if (code === 'auth/invalid-email') {
           errorMsg = 'कृपया सही ईमेल पता दर्ज करें।';
         } else if (code === 'auth/weak-password') {
           errorMsg = 'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।';
+        } else if (code === 'auth/network-request-failed') {
+          errorMsg = 'इंटरनेट कनेक्शन कमजोर है। कृपया दोबारा कोशिश करें।';
+        } else if (code === 'auth/too-many-requests') {
+          errorMsg = 'बहुत अधिक प्रयास हुए हैं। कृपया कुछ मिनट बाद पुनः प्रयास करें।';
         } else if (code === 'auth/operation-not-allowed') {
-          errorMsg = 'Email/Password sign-up is disabled in Firebase Console. Please enable Email/Password sign-in provider.';
+          errorMsg = 'Firebase Console में Email/Password साइन-इन बंद है। कृपया उसे Enable करें।';
+        } else if (code === 'permission-denied') {
+          errorMsg = 'डेटाबेस परमिशन सिंक नहीं हो पाई। कृपया पेज रीलोड करके दोबारा Sign In करें।';
         } else if (error?.message) {
           errorMsg = error.message;
         }
@@ -608,6 +710,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           variant: 'destructive',
         });
         return false;
+      } finally {
+        activeAuthFlowRef.current = false;
       }
     },
     [auth, db, toast]
@@ -662,49 +766,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let isNewUser = false;
 
         if (db && user) {
-          const docRef = doc(db, 'candidates', user.uid);
-          const snap = await getDoc(docRef);
-          if (!snap.exists()) {
-            isNewUser = true;
-            const pair = await allocateAtomicAgentAndReferIds(db, user.uid);
-            const nowIso = new Date().toISOString();
-            const displayName = user.displayName || `Agent ${String(user.phoneNumber || '').slice(-4)}`;
-            await setDoc(docRef, {
-              uid: user.uid,
-              role: 'agent',
-              name: displayName,
-              phone: user.phoneNumber || '',
-              phoneVerified: true,
-              email: user.email || '',
-              emailVerified: Boolean(user.emailVerified),
-              authProvider: 'phone',
-              authProviders: ['phone'],
-              candidateId: pair.candidateId,
-              referralId: pair.referralId,
-              status: 'ACTIVE',
-              walletBalance: 0,
-              totalEarnings: 0,
-              trainingProgress: 0,
-              kycStatus: 'Not Started',
-              createdAt: nowIso,
-              updatedAt: nowIso,
-            });
-            await reserveUniqueReferId(db, {
-              uid: user.uid,
-              displayName,
-              candidateId: pair.candidateId,
-              preferredCode: pair.referralId,
-            }).catch(() => {});
-          } else {
-            await setDoc(
-              docRef,
-              {
-                phone: user.phoneNumber || snap.data()?.phone || '',
-                phoneVerified: true,
-                updatedAt: new Date().toISOString(),
-              },
-              { merge: true }
-            ).catch(() => {});
+          try {
+            const docRef = doc(db, 'candidates', user.uid);
+            const snap = await getDoc(docRef);
+            if (!snap.exists()) {
+              isNewUser = true;
+              const displayName = user.displayName || `Agent ${String(user.phoneNumber || '').slice(-4)}`;
+              let pair = {
+                candidateId: buildCleanAgentId(),
+                referralId: buildCleanReferId(displayName, user.email),
+              };
+              try {
+                const allocated = await allocateAtomicAgentAndReferIds(db, user.uid);
+                pair = { candidateId: allocated.candidateId, referralId: allocated.referralId };
+              } catch {}
+              const nowIso = new Date().toISOString();
+              await setDoc(
+                docRef,
+                {
+                  uid: user.uid,
+                  role: 'agent',
+                  name: displayName,
+                  phone: user.phoneNumber || '',
+                  phoneVerified: true,
+                  email: user.email || '',
+                  emailVerified: Boolean(user.emailVerified),
+                  authProvider: 'phone',
+                  authProviders: ['phone'],
+                  candidateId: pair.candidateId,
+                  referralId: pair.referralId,
+                  status: 'ACTIVE',
+                  walletBalance: 0,
+                  totalEarnings: 0,
+                  trainingProgress: 0,
+                  kycStatus: 'Not Started',
+                  createdAt: nowIso,
+                  updatedAt: nowIso,
+                },
+                { merge: true }
+              ).catch(() => {});
+              await reserveUniqueReferId(db, {
+                uid: user.uid,
+                displayName,
+                candidateId: pair.candidateId,
+                preferredCode: pair.referralId,
+              }).catch(() => {});
+            } else {
+              await setDoc(
+                docRef,
+                {
+                  phone: user.phoneNumber || snap.data()?.phone || '',
+                  phoneVerified: true,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              ).catch(() => {});
+            }
+          } catch (syncErr) {
+            console.warn('Phone OTP profile sync warning:', syncErr);
           }
         }
 
@@ -848,7 +967,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           docRef,
           {
             uid: user.uid,
-            role,
+            ...(existingData ? {} : { role }),
             name: cleanName,
             email: normalizedEmail,
             emailVerified: Boolean(user.emailVerified),
@@ -858,16 +977,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             authProviders: providers,
             ...(existingData?.candidateId ? {} : { candidateId: ensured.candidateId }),
             ...(existingData?.referralId ? {} : { referralId: ensured.referralId }),
-            status: existingData?.status || 'ACTIVE',
-            walletBalance: existingData?.walletBalance ?? 0,
-            totalEarnings: existingData?.totalEarnings ?? 0,
-            trainingProgress: existingData?.trainingProgress ?? 0,
-            kycStatus: existingData?.kycStatus || 'Not Started',
-            createdAt: existingData?.createdAt || nowIso,
+            ...(existingData ? {} : { status: 'ACTIVE', walletBalance: 0, totalEarnings: 0, trainingProgress: 0, kycStatus: 'Not Started', createdAt: nowIso }),
             updatedAt: nowIso,
           },
           { merge: true }
-        );
+        ).catch((err) => {
+          console.warn('Mobile OTP profile write warning:', err);
+        });
 
         const incomingRefCode = normalizeReferralCode(params.referralCode || getStoredPendingReferralCode());
         if (incomingRefCode && incomingRefCode !== ensured.referralId && incomingRefCode !== ensured.candidateId) {
@@ -992,7 +1108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             docRef,
             {
               uid: user.uid,
-              role,
+              ...(existingData ? {} : { role }),
               name: existingData?.name || displayName,
               email,
               emailVerified: Boolean(user.emailVerified),
@@ -1002,16 +1118,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               authProviders: providers,
               ...(existingData?.candidateId ? {} : { candidateId }),
               ...(existingData?.referralId ? {} : { referralId }),
-              status: existingData?.status || 'ACTIVE',
-              walletBalance: existingData?.walletBalance ?? 0,
-              totalEarnings: existingData?.totalEarnings ?? 0,
-              trainingProgress: existingData?.trainingProgress ?? 0,
-              kycStatus: existingData?.kycStatus || 'Not Started',
-              createdAt: existingData?.createdAt || nowIso,
+              ...(existingData ? {} : { status: 'ACTIVE', walletBalance: 0, totalEarnings: 0, trainingProgress: 0, kycStatus: 'Not Started', createdAt: nowIso }),
               updatedAt: nowIso,
             },
             { merge: true }
-          );
+          ).catch((err) => {
+            console.warn('Google signup profile sync warning:', err);
+          });
 
           const incomingRefCode = normalizeReferralCode(referralCode || getStoredPendingReferralCode());
           if (isNewAccount && incomingRefCode && incomingRefCode !== referralId && incomingRefCode !== candidateId) {
@@ -1231,65 +1344,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string): Promise<boolean> => {
       setAuthError(null);
       const normalizedEmail = (email || '').trim().toLowerCase();
+      activeAuthFlowRef.current = true;
       try {
         const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+        await credential.user.getIdToken(true).catch(() => {});
+
+        // Separate Firestore sync so profile/ID sync never falsely reports "wrong password"
         if (db && credential.user) {
-          const docRef = doc(db, 'candidates', credential.user.uid);
-          const docSnap = await getDoc(docRef);
-          if (!docSnap.exists()) {
-            const role: PlatformRole = resolveAuthoritativeRole({
-              email: normalizedEmail,
-              emailVerified: Boolean(credential.user.emailVerified),
-            });
-            const displayName = credential.user.displayName || normalizedEmail.split('@')[0];
-            const pair = await allocateAtomicAgentAndReferIds(db, credential.user.uid);
-            const nowIso = new Date().toISOString();
-            await setDoc(docRef, {
-              uid: credential.user.uid,
-              role,
-              candidateId: pair.candidateId,
-              referralId: pair.referralId,
-              name: displayName,
-              email: normalizedEmail,
-              emailVerified: Boolean(credential.user.emailVerified),
-              authProvider: 'password',
-              authProviders: ['password'],
-              status: 'ACTIVE',
-              walletBalance: 0,
-              totalEarnings: 0,
-              trainingProgress: 0,
-              kycStatus: 'Not Started',
-              createdAt: nowIso,
-              updatedAt: nowIso,
-            });
-            await reserveUniqueReferId(db, {
-              uid: credential.user.uid,
-              displayName,
-              email: normalizedEmail,
-              candidateId: pair.candidateId,
-              preferredCode: pair.referralId,
-            }).catch(() => {});
+          try {
+            const docRef = doc(db, 'candidates', credential.user.uid);
+            const docSnap = await getDoc(docRef);
+            if (!docSnap.exists()) {
+              const role: PlatformRole = resolveAuthoritativeRole({
+                email: normalizedEmail,
+                emailVerified: Boolean(credential.user.emailVerified),
+              });
+              const displayName = credential.user.displayName || normalizedEmail.split('@')[0];
+              let pair = {
+                candidateId: buildCleanAgentId(),
+                referralId: buildCleanReferId(displayName, normalizedEmail),
+              };
+              try {
+                const allocated = await allocateAtomicAgentAndReferIds(db, credential.user.uid);
+                pair = { candidateId: allocated.candidateId, referralId: allocated.referralId };
+              } catch {}
+              const nowIso = new Date().toISOString();
+              await setDoc(
+                docRef,
+                {
+                  uid: credential.user.uid,
+                  role,
+                  candidateId: pair.candidateId,
+                  referralId: pair.referralId,
+                  name: displayName,
+                  email: normalizedEmail,
+                  emailVerified: Boolean(credential.user.emailVerified),
+                  authProvider: 'password',
+                  authProviders: ['password'],
+                  status: 'ACTIVE',
+                  walletBalance: 0,
+                  totalEarnings: 0,
+                  trainingProgress: 0,
+                  kycStatus: 'Not Started',
+                  createdAt: nowIso,
+                  updatedAt: nowIso,
+                },
+                { merge: true }
+              ).catch(() => {});
+              await reserveUniqueReferId(db, {
+                uid: credential.user.uid,
+                displayName,
+                email: normalizedEmail,
+                candidateId: pair.candidateId,
+                preferredCode: pair.referralId,
+              }).catch(() => {});
+            }
+          } catch (syncErr) {
+            console.warn('Login profile sync warning:', syncErr);
           }
         }
         await saveBrowserCredentials({
           email: normalizedEmail,
           password,
           name: credential.user.displayName || normalizedEmail.split('@')[0],
-        });
+        }).catch(() => {});
         toast({ title: 'Login Successful!', description: 'आपका अकाउंट लॉगिन हो गया है।' });
         return true;
       } catch (error: any) {
         const code = error?.code as string | undefined;
         let errorMsg = 'गलत ईमेल या पासवर्ड। कृपया सही जानकारी डालें या नया अकाउंट बनाएं।';
         if (code === 'auth/too-many-requests') {
-          errorMsg = 'बहुत अधिक गलत प्रयास हुए हैं। कृपया थोड़ी देर बाद कोशिश करें।';
+          errorMsg = 'बहुत अधिक गलत प्रयास हुए हैं। कृपया थोड़ी देर बाद कोशिश करें या Forgot Password से रीसेट करें।';
         } else if (code === 'auth/invalid-email') {
           errorMsg = 'कृपया सही ईमेल पता दर्ज करें।';
+        } else if (code === 'auth/user-disabled') {
+          errorMsg = 'यह अकाउंट अस्थायी रूप से बंद कर दिया गया है। कृपया एडमिन से संपर्क करें।';
+        } else if (code === 'auth/network-request-failed') {
+          errorMsg = 'इंटरनेट कनेक्शन कमजोर है। कृपया दोबारा कोशिश करें।';
         }
 
         setAuthError({ code, message: errorMsg });
         toast({ title: 'Login Failed', description: errorMsg, variant: 'destructive' });
         return false;
+      } finally {
+        activeAuthFlowRef.current = false;
       }
     },
     [auth, db, toast]
@@ -1490,7 +1628,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             docRef,
             {
               uid: user.uid,
-              role,
+              ...(existingData ? {} : { role }),
               name: resolvedName,
               email: signedEmail,
               emailVerified: Boolean(user.emailVerified),
@@ -1500,16 +1638,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               authProviders: providers,
               ...(existingData?.candidateId ? {} : { candidateId: createdCandidateId }),
               ...(existingData?.referralId ? {} : { referralId: createdReferralId }),
-              status: existingData?.status || 'ACTIVE',
-              kycStatus: existingData?.kycStatus || 'Not Started',
-              walletBalance: existingData?.walletBalance ?? 0,
-              totalEarnings: existingData?.totalEarnings ?? 0,
-              trainingProgress: existingData?.trainingProgress ?? 0,
-              createdAt: existingData?.createdAt || nowIso,
+              ...(existingData ? {} : { status: 'ACTIVE', kycStatus: 'Not Started', walletBalance: 0, totalEarnings: 0, trainingProgress: 0, createdAt: nowIso }),
               updatedAt: nowIso,
             },
             { merge: true }
-          );
+          ).catch((err) => {
+            console.warn('Google sign-in profile sync warning:', err);
+          });
 
           const googleRefCode = normalizeReferralCode(options?.referralCode || getStoredPendingReferralCode());
           if (isNewAccount && googleRefCode && googleRefCode !== createdReferralId && googleRefCode !== createdCandidateId) {

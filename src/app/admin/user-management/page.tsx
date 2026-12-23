@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useUser } from '@/firebase';
-import { collection, doc, updateDoc, query, limit } from 'firebase/firestore';
+import { collection, doc, updateDoc, deleteDoc, query, limit } from 'firebase/firestore';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -43,12 +43,15 @@ import {
   Gift,
   Loader2,
   ExternalLink,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { evaluateAndSyncReferralEligibility } from '@/lib/referral-system';
+import { isAdminEmail, isAdminRole } from '@/lib/rbac';
 
 type AuthFilter = 'all' | 'google' | 'mobile' | 'email';
 type StatusFilter = 'all' | 'active' | 'suspended' | 'verified' | 'pending';
@@ -134,6 +137,101 @@ export default function UserManagementPage() {
   // Agent Referral Records Modal
   const [referralModalAgent, setReferralModalAgent] = useState<any | null>(null);
 
+  // Delete single / bulk non-admin records
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deletingOne, setDeletingOne] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkConfirmText, setBulkConfirmText] = useState('');
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  const isProtectedAdminRecord = (agent: any) => {
+    const docId = agent?.id || agent?.uid || '';
+    if (!docId) return true;
+    if (user?.uid && docId === user.uid) return true;
+    if (isAdminEmail(agent?.email)) return true;
+    if (isAdminRole(agent?.role)) return true;
+    return false;
+  };
+
+  const deleteAgentFirestoreRecords = async (agent: any) => {
+    if (!db) return;
+    const uid = String(agent?.id || agent?.uid || '').trim();
+    if (!uid) return;
+    // Delete primary candidate profile (throws if rule denies)
+    await deleteDoc(doc(db, 'candidates', uid));
+
+    // Best-effort cleanup of linked referral lookup & tracking docs
+    const codes = Array.from(
+      new Set(
+        [
+          String(agent?.referralId || '').trim().toUpperCase(),
+          String(agent?.candidateId || '').trim().toUpperCase(),
+          uid,
+          uid.toUpperCase(),
+        ].filter((c) => c.length >= 3)
+      )
+    );
+    await Promise.all([
+      deleteDoc(doc(db, 'workers', uid)).catch(() => {}),
+      deleteDoc(doc(db, 'training_progress', uid)).catch(() => {}),
+      deleteDoc(doc(db, 'candidate_referrals', uid)).catch(() => {}),
+      deleteDoc(doc(db, 'referral_commissions', uid)).catch(() => {}),
+      ...codes.map((code) => deleteDoc(doc(db, 'referral_codes', code)).catch(() => {})),
+    ]);
+  };
+
+  const handleConfirmDeleteOne = async () => {
+    if (!db || !deleteTarget || isProtectedAdminRecord(deleteTarget)) return;
+    const targetName = deleteTarget.name || deleteTarget.email || deleteTarget.id;
+    setDeletingOne(true);
+    try {
+      await deleteAgentFirestoreRecords(deleteTarget);
+      toast({
+        title: 'Account Record Removed',
+        description: `${targetName} का रिकॉर्ड Admin Panel से हटा दिया गया है।`,
+      });
+      setDeleteTarget(null);
+    } catch (err) {
+      console.error('Error deleting agent record:', err);
+      toast({
+        title: 'Delete Failed',
+        description: 'रिकॉर्ड हटाया नहीं जा सका। कृपया सुनिश्चित करें कि आप Admin अकाउंट से लॉगिन हैं।',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingOne(false);
+    }
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (!db || bulkConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    const removable = agents.filter((a) => !isProtectedAdminRecord(a));
+    if (removable.length === 0) {
+      setBulkDeleteOpen(false);
+      return;
+    }
+    setBulkDeleting(true);
+    let removedCount = 0;
+    try {
+      for (const rec of removable) {
+        try {
+          await deleteAgentFirestoreRecords(rec);
+          removedCount += 1;
+        } catch (err) {
+          console.warn('Skipped deleting record:', rec?.id, err);
+        }
+      }
+      toast({
+        title: `${removedCount} Old Records Removed`,
+        description: 'सभी पुराने नॉन-एडमिन रिकॉर्ड Admin Panel से हटा दिए गए हैं। (Admin अकाउंट सुरक्षित है।)',
+      });
+      setBulkDeleteOpen(false);
+      setBulkConfirmText('');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const referralSummaryByUid = useMemo(() => {
     const map = new Map<string, { count: number; earned: number; records: any[] }>();
     for (const refDoc of allReferrals || []) {
@@ -163,6 +261,12 @@ export default function UserManagementPage() {
       return msB - msA;
     });
   }, [rawCandidates]);
+
+  const removableAgentsCount = useMemo(
+    () => agents.filter((a) => !isProtectedAdminRecord(a)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agents, user?.uid]
+  );
 
   const stats = useMemo(() => {
     let google = 0;
@@ -354,6 +458,19 @@ export default function UserManagementPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {removableAgentsCount > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setBulkConfirmText('');
+                setBulkDeleteOpen(true);
+              }}
+              className="h-11 px-4 rounded-2xl font-black uppercase text-[11px] tracking-wider border-2 border-rose-200 text-rose-700 hover:bg-rose-50"
+            >
+              <Trash2 className="mr-2 h-4 w-4" /> Clear Old Records ({removableAgentsCount})
+            </Button>
+          )}
           <Button
             asChild
             variant="outline"
@@ -707,6 +824,17 @@ export default function UserManagementPage() {
                             >
                               <Gift className="mr-2 h-4 w-4" /> View Referral Records
                             </DropdownMenuItem>
+                            {!isProtectedAdminRecord(candidate) && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => setDeleteTarget(candidate)}
+                                  className="font-bold text-xs cursor-pointer rounded-xl text-rose-700 focus:text-rose-800 focus:bg-rose-50"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" /> Delete Record / Remove Email
+                                </DropdownMenuItem>
+                              </>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
@@ -834,6 +962,100 @@ export default function UserManagementPage() {
               </Button>
               <Button type="button" onClick={() => setReferralModalAgent(null)} className="rounded-xl font-black text-xs">
                 Close
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE SINGLE ACCOUNT RECORD MODAL */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && !deletingOne && setDeleteTarget(null)}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black text-rose-700 flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5" /> Delete Account Record
+            </DialogTitle>
+            <DialogDescription className="text-xs font-semibold text-slate-600">
+              क्या आप वाकई इस रिकॉर्ड को Admin Panel से हटाना चाहते हैं?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-1 text-xs">
+              <p className="font-black text-slate-900">{deleteTarget?.name || 'Unnamed Agent'}</p>
+              <p className="font-bold text-slate-700">{deleteTarget?.email || 'No Email'}</p>
+              <p className="font-mono text-[11px] text-slate-600">
+                AGT: {deleteTarget?.candidateId || '—'} · REF: {deleteTarget?.referralId || '—'}
+              </p>
+            </div>
+            <p className="text-xs font-semibold text-slate-600 leading-relaxed">
+              इससे यह प्रोफ़ाइल, वर्कर रिकॉर्ड और रेफरल कोड डेटाबेस से हट जाएगा। यदि उसी ईमेल से बिल्कुल नया साइनअप करना है, तो उसे <strong>Firebase Console → Authentication → Users</strong> से भी हटाएं (या सीधे Login / Forgot Password उपयोग करें)।
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deletingOne}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={deletingOne}
+                onClick={handleConfirmDeleteOne}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black"
+              >
+                {deletingOne ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                Delete Record
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* BULK CLEAR OLD NON-ADMIN RECORDS MODAL */}
+      <Dialog open={bulkDeleteOpen} onOpenChange={(open) => !open && !bulkDeleting && setBulkDeleteOpen(false)}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black text-rose-700 flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5" /> Clear All Old Records
+            </DialogTitle>
+            <DialogDescription className="text-xs font-semibold text-slate-600">
+              Admin अकाउंट को छोड़कर बाकी सभी <strong>{removableAgentsCount}</strong> पुराने अकाउंट रिकॉर्ड हटाए जाएंगे।
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs font-semibold text-amber-900 leading-relaxed">
+              नोट: यह सिर्फ Admin Panel (Firestore) के रिकॉर्ड हटाएगा। उसी ईमेल से नया अकाउंट दोबारा बनाने के लिए Firebase Console → Authentication → Users से भी वह ईमेल डिलीट करें।
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-black text-slate-700">पुष्टि के लिए नीचे DELETE लिखें:</Label>
+              <Input
+                value={bulkConfirmText}
+                onChange={(e) => setBulkConfirmText(e.target.value)}
+                placeholder="Type DELETE"
+                className="h-11 rounded-xl border-2 border-rose-200 font-mono font-black uppercase"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkDeleting}
+                onClick={() => setBulkDeleteOpen(false)}
+                className="rounded-xl font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={bulkDeleting || bulkConfirmText.trim().toUpperCase() !== 'DELETE'}
+                onClick={handleConfirmBulkDelete}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black"
+              >
+                {bulkDeleting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                Clear {removableAgentsCount} Records
               </Button>
             </div>
           </div>

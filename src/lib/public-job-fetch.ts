@@ -168,6 +168,57 @@ export async function fetchPublicJobByCode(rawCode: string): Promise<PublicJobRe
   return null;
 }
 
+/**
+ * Fetches the newest Published job via Firestore REST API for default/general
+ * /apply/form metadata and fallback poster generation.
+ */
+export async function fetchLatestPublicJob(): Promise<PublicJobRecord | null> {
+  const projectId = firebaseConfig.projectId;
+  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const apiKey = firebaseConfig.apiKey;
+  const baseApi = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+  try {
+    const queryRes = await fetch(`${baseApi}:runQuery?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'jobs' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'Published' },
+            },
+          },
+          limit: 5,
+        },
+      }),
+      next: { revalidate: 60 },
+    });
+
+    if (queryRes.ok) {
+      const rows = await queryRes.json();
+      if (Array.isArray(rows)) {
+        const mapped = rows
+          .map((row) => (row?.document ? mapFirestoreDoc(row.document) : null))
+          .filter((item): item is PublicJobRecord => Boolean(item));
+        if (mapped.length > 0) {
+          mapped.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+          return mapped[0];
+        }
+      }
+    }
+  } catch {
+    // Ignore transient errors
+  }
+
+  return null;
+}
+
 export function buildJobSocialDescription(job: PublicJobRecord): string {
   const parts: string[] = [];
   if (job.companyName) parts.push(job.companyName);

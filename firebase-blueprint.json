@@ -552,6 +552,49 @@
         "acceptedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "userRole", "policyId", "policyVersion", "context", "acceptedAt"]
+    },
+    "PhonebookContact": {
+      "title": "Business Diary Customer Phonebook Contact",
+      "description": "High-capacity owner-isolated customer phonebook note with custom color labels, categories, and multi-year tracking (supports 1,000+ contacts).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "altPhone": { "type": "string", "maxLength": 25 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "labelName": { "type": "string", "maxLength": 40 },
+        "labelColor": { "type": "string", "enum": ["red", "orange", "amber", "emerald", "teal", "blue", "indigo", "violet", "pink", "slate"] },
+        "year": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "phone", "category", "labelName", "labelColor", "year", "createdAt", "updatedAt"]
+    },
+    "ScriptNote": {
+      "title": "Script & Code Notebook Entry",
+      "description": "Standalone notebook entry where users can write, paste, upload as plain text, organize, copy, and download scripts or templates.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "maxLength": 32 },
+        "colorTag": { "type": "string", "enum": ["indigo", "emerald", "amber", "rose", "sky", "slate"] },
+        "content": { "type": "string", "maxLength": 100000 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "category", "colorTag", "content", "pinned", "createdAt", "updatedAt"]
     }
   },
   "auth": {
@@ -579,6 +622,8 @@
     "/award_audit_logs/{logId}": { "schema": "#/backend/entities/AwardAuditLog", "description": "Immutable Admin audit log for award issuances, approvals, revocations, and configuration edits." },
     "/legal_policies/{policyId}": { "schema": "#/backend/entities/LegalPolicy", "description": "Admin-managed legal policies auto-synced across website, footer, and dashboards." },
     "/legal_policies/{policyId}/versions/{versionId}": { "schema": "#/backend/entities/LegalPolicyVersion", "description": "Immutable archived snapshots of every published policy version." },
-    "/policy_acceptances/{acceptanceId}": { "schema": "#/backend/entities/PolicyAcceptance", "description": "Immutable audit history of user policy acceptances." }
+    "/policy_acceptances/{acceptanceId}": { "schema": "#/backend/entities/PolicyAcceptance", "description": "Immutable audit history of user policy acceptances." },
+    "/notebook_phonebook/{contactId}": { "schema": "#/backend/entities/PhonebookContact", "description": "Business Diary customer phonebook contacts with color labels, categories, and 3-year organization." },
+    "/script_notes/{scriptId}": { "schema": "#/backend/entities/ScriptNote", "description": "Standalone Script Notebook entries stored strictly as plain text." }
   }
 }
