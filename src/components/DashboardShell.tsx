@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode, useState, useEffect, useMemo } from 'react';
+import { ReactNode, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -112,10 +112,35 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const autoHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearAutoHideTimer = useCallback(() => {
+    if (autoHideTimerRef.current) {
+      clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAutoHide = useCallback(() => {
+    clearAutoHideTimer();
+    autoHideTimerRef.current = setTimeout(() => {
+      setIsSidebarOpen(false);
+      autoHideTimerRef.current = null;
+    }, 5000);
+  }, [clearAutoHideTimer]);
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (isSidebarOpen) {
+      scheduleAutoHide();
+    } else {
+      clearAutoHideTimer();
+    }
+    return () => clearAutoHideTimer();
+  }, [isSidebarOpen, scheduleAutoHide, clearAutoHideTimer]);
 
   if (!isMounted && !isPublicRoute) {
     return (
@@ -488,16 +513,19 @@ export function DashboardShell({ children }: DashboardShellProps) {
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#F5F7FB] dark:bg-[#060b16] text-slate-900 dark:text-slate-100 font-sans">
       <div
         className={cn(
-          'fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[60] transition-opacity duration-300 lg:hidden',
+          'fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[60] transition-opacity duration-300',
           isSidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
         )}
         onClick={closeSidebar}
       />
 
       <aside
+        onPointerMove={() => isSidebarOpen && scheduleAutoHide()}
+        onPointerDown={() => isSidebarOpen && scheduleAutoHide()}
+        onScrollCapture={() => isSidebarOpen && scheduleAutoHide()}
         className={cn(
-          'fixed inset-y-0 left-0 w-[295px] max-w-[86vw] h-full flex flex-col z-[70] transition-transform duration-200 ease-out border-r-2 border-slate-200 dark:border-slate-800 bg-gradient-to-b from-[#F0F7FF] via-[#F7FAFF] to-[#F3FAF7] dark:from-[#080e1c] dark:via-[#0b1325] dark:to-[#0f172a] p-3.5 sm:p-4 shrink-0 shadow-2xl lg:translate-x-0 lg:static lg:w-[305px]',
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          'fixed inset-y-0 left-0 w-[295px] sm:w-[305px] max-w-[86vw] h-full flex flex-col z-[70] transition-transform duration-200 ease-out border-r-2 border-slate-200 dark:border-slate-800 bg-gradient-to-b from-[#F0F7FF] via-[#F7FAFF] to-[#F3FAF7] dark:from-[#080e1c] dark:via-[#0b1325] dark:to-[#0f172a] p-3.5 sm:p-4 shrink-0 shadow-2xl',
+          isSidebarOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
         )}
       >
         <div className="flex flex-col flex-1 min-h-0">
@@ -508,7 +536,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
             <button
               onClick={closeSidebar}
               aria-label="Close navigation menu"
-              className="lg:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white flex items-center justify-center shrink-0 shadow-sm"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white flex items-center justify-center shrink-0 shadow-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -684,13 +712,13 @@ export function DashboardShell({ children }: DashboardShellProps) {
               variant="ghost"
               size="icon"
               aria-label="Open navigation menu"
-              className="rounded-xl lg:hidden shrink-0"
+              className="rounded-xl shrink-0 hover:bg-sky-100 dark:hover:bg-slate-800"
               onClick={toggleSidebar}
             >
               <Menu className="h-6 w-6" />
             </Button>
 
-            <Link href="/" className="flex items-center lg:hidden min-w-0">
+            <Link href="/" className="flex items-center min-w-0 shrink-0">
               <BrandLogo variant="compact" imageClassName="h-7 sm:h-8 w-auto" className="px-1.5 py-0.5" />
             </Link>
 

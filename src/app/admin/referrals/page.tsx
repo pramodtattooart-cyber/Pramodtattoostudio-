@@ -35,6 +35,7 @@ import { collection, query, limit, doc, updateDoc, increment } from 'firebase/fi
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { resolveVendorSubscription } from '@/lib/vendor-subscription';
+import { computeVendorStats } from '@/lib/vendor-stats';
 
 function parseDateMs(val: any): number {
   if (!val) return 0;
@@ -143,8 +144,7 @@ export default function AdminReferralManagement() {
 
   const stats = useMemo(() => {
     const list = rawVendors || [];
-    const externalCount = list.filter((v) => v.syncedFromExternal).length;
-    const verifiedCount = list.filter((v) => isVerifiedStatus(v.status)).length;
+    const base = computeVendorStats(list);
     const subscribedCount = list.filter((v) => resolveVendorSubscription(v).hasSubscription).length;
     const withoutSubCount = list.length - subscribedCount;
     const totalCommission = list.reduce(
@@ -152,9 +152,12 @@ export default function AdminReferralManagement() {
       0
     );
     return {
-      totalVendors: list.length,
-      externalCount,
-      verifiedCount,
+      totalVendors: base.totalShops,
+      pendingCount: base.pendingCount,
+      externalCount: base.externalVendorsCount,
+      externalWebsitesCount: base.externalWebsitesCount,
+      externalWebsiteNames: base.externalWebsiteNames,
+      verifiedCount: base.verifiedCount,
       subscribedCount,
       withoutSubCount,
       totalCommission,
@@ -286,25 +289,32 @@ export default function AdminReferralManagement() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
         <StatsCard
-          label="Total Referred Vendors"
+          label="Total Vendor Shops"
           val={stats.totalVendors}
-          sub="Live Database"
+          sub="कुल वेंडर शॉप बना"
           icon={Store}
           color="bg-indigo-50 text-indigo-600"
         />
         <StatsCard
-          label="External Website Syncs"
-          val={stats.externalCount}
-          sub="Via Referral Bridge"
+          label="Pending Vendors"
+          val={stats.pendingCount}
+          sub="पेंडिंग वेंडर"
+          icon={Clock}
+          color="bg-amber-50 text-amber-600"
+        />
+        <StatsCard
+          label="External Websites"
+          val={stats.externalWebsitesCount}
+          sub={`${stats.externalCount} Synced Vendors`}
           icon={Globe}
           color="bg-blue-50 text-blue-600"
         />
         <StatsCard
-          label="Verified Referrals"
+          label="Verified Vendors"
           val={stats.verifiedCount}
-          sub="Approved Vendors"
+          sub="वेरीफाई वेंडर"
           icon={CheckCircle2}
           color="bg-emerald-50 text-emerald-600"
         />

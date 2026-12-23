@@ -59,6 +59,7 @@ import Link from 'next/link';
 import { Label } from '@/components/ui/label';
 import { reserveUniqueReferId, syncWorkerDocument } from '@/lib/id-generator';
 import { resolveVendorSubscription } from '@/lib/vendor-subscription';
+import { computeVendorStats, mergeAgentVendors } from '@/lib/vendor-stats';
 import { DirectApplyPosterShareButton } from '@/components/DirectApplyPosterShareButton';
 import {
   DEFAULT_REFERRAL_CONFIG,
@@ -791,10 +792,13 @@ export default function CandidateDashboard() {
     );
   }
 
-  const verifiedCount = vendors.filter((v: any) => isVendorVerified(v.status)).length;
-  const pendingCount = vendors.filter((v: any) => !isVendorVerified(v.status) && String(v.status || '').toUpperCase() !== 'REJECTED').length;
-  const externalCount = vendors.filter((v: any) => v.syncedFromExternal).length;
-  const livePerformancePct = vendors.length > 0 ? Math.round((verifiedCount / vendors.length) * 100) : 0;
+  const mergedDashVendors = mergeAgentVendors(vendors, referredVendors);
+  const dashVendorStats = computeVendorStats(mergedDashVendors);
+  const verifiedCount = dashVendorStats.verifiedCount;
+  const pendingCount = dashVendorStats.pendingCount;
+  const externalCount = dashVendorStats.externalVendorsCount;
+  const livePerformancePct =
+    dashVendorStats.totalShops > 0 ? Math.round((verifiedCount / dashVendorStats.totalShops) * 100) : 0;
 
   const referredVerifiedFallback = referredVendors.filter(
     (v: any) => String(v.status || '').toLowerCase() === 'verified'
@@ -1500,7 +1504,7 @@ export default function CandidateDashboard() {
                     Referred &amp; External Website Vendors
                   </h2>
                   <Badge className="bg-blue-100 text-blue-800 border-none font-black text-[10px] uppercase">
-                    {vendors.length} Total • {externalCount} External
+                    {dashVendorStats.totalShops} Total • {dashVendorStats.externalWebsitesCount} Websites
                   </Badge>
                 </div>
                 <p className="text-xs font-bold text-slate-600 mt-0.5">
@@ -1533,7 +1537,30 @@ export default function CandidateDashboard() {
             </div>
           </div>
 
-          {vendors.length === 0 ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-indigo-50/80 border-2 border-indigo-200 p-3.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700">Total Vendor Shops</p>
+              <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{dashVendorStats.totalShops}</p>
+              <p className="text-[10px] font-bold text-indigo-600">कुल वेंडर शॉप बना</p>
+            </div>
+            <div className="rounded-2xl bg-amber-50/80 border-2 border-amber-200 p-3.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-amber-700">Pending Vendors</p>
+              <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{dashVendorStats.pendingCount}</p>
+              <p className="text-[10px] font-bold text-amber-700">पेंडिंग वेंडर</p>
+            </div>
+            <div className="rounded-2xl bg-blue-50/80 border-2 border-blue-200 p-3.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">External Websites</p>
+              <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{dashVendorStats.externalWebsitesCount}</p>
+              <p className="text-[10px] font-bold text-blue-700">{dashVendorStats.externalVendorsCount} Synced Vendors</p>
+            </div>
+            <div className="rounded-2xl bg-emerald-50/80 border-2 border-emerald-200 p-3.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Verified Vendors</p>
+              <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{dashVendorStats.verifiedCount}</p>
+              <p className="text-[10px] font-bold text-emerald-700">वेरीफाई वेंडर</p>
+            </div>
+          </div>
+
+          {mergedDashVendors.length === 0 ? (
             <div className="rounded-2xl bg-slate-50 border-2 border-dashed border-slate-200 p-6 text-center space-y-2">
               <p className="text-sm font-black text-slate-800 uppercase">
                 अभी कोई वेंडर लिंक नहीं हुआ है
@@ -1545,7 +1572,7 @@ export default function CandidateDashboard() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {vendors.slice(0, 6).map((v: any) => {
+              {mergedDashVendors.slice(0, 6).map((v: any) => {
                 const verified = isVendorVerified(v.status);
                 const shop = v.shopName || v.name || 'Vendor';
                 const owner = v.ownerName && v.ownerName !== shop ? v.ownerName : '';

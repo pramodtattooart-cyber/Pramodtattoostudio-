@@ -34,6 +34,7 @@ import { collection, query, where, limit } from 'firebase/firestore';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { resolveVendorSubscription } from '@/lib/vendor-subscription';
+import { computeVendorStats, isVendorVerifiedStatus, mergeAgentVendors } from '@/lib/vendor-stats';
 
 function getTimestampMs(val: any): number {
   if (!val) return 0;
@@ -60,16 +61,24 @@ export default function MyVendorsPage() {
         : null,
     [db, user]
   );
+  const referredVendorsQuery = useMemo(
+    () =>
+      db && user
+        ? query(collection(db, 'workers', user.uid, 'referred_vendors'), limit(200))
+        : null,
+    [db, user]
+  );
   const { data: rawVendors, loading } = useCollection<any>(vendorsQuery);
+  const { data: rawReferredRows } = useCollection<any>(referredVendorsQuery);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [subscriptionFilter, setSubscriptionFilter] = useState<'all' | 'subscribed' | 'without_subscription'>('all');
   const [selectedVendor, setSelectedVendor] = useState<any | null>(null);
 
   const vendors = useMemo(() => {
-    if (!rawVendors) return [];
-    return [...rawVendors].sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
-  }, [rawVendors]);
+    const merged = mergeAgentVendors(rawVendors || [], rawReferredRows || []);
+    return [...merged].sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
+  }, [rawVendors, rawReferredRows]);
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -97,16 +106,22 @@ export default function MyVendorsPage() {
   }, [vendors, searchTerm, subscriptionFilter]);
 
   const summary = useMemo(() => {
-    const verified = vendors.filter((v) => isVerifiedStatus(v.status)).length;
-    const pending = vendors.filter((v) => !isVerifiedStatus(v.status) && String(v.status || '').toUpperCase() !== 'REJECTED').length;
-    const externalCount = vendors.filter((v) => v.syncedFromExternal).length;
+    const base = computeVendorStats(vendors);
     const subscribedCount = vendors.filter((v) => resolveVendorSubscription(v).hasSubscription).length;
     const withoutSubCount = vendors.length - subscribedCount;
     const totalYield = vendors.reduce(
-      (sum, v) => sum + (isVerifiedStatus(v.status) ? Number(v.commission || 0) : 0),
+      (sum, v) => sum + (isVendorVerifiedStatus(v.status) ? Number(v.commission || 0) : 0),
       0
     );
-    return { verified, pending, externalCount, subscribedCount, withoutSubCount, totalYield };
+    return {
+      ...base,
+      verified: base.verifiedCount,
+      pending: base.pendingCount,
+      externalCount: base.externalVendorsCount,
+      subscribedCount,
+      withoutSubCount,
+      totalYield,
+    };
   }, [vendors]);
 
   const handleExportCsv = () => {
@@ -181,27 +196,34 @@ export default function MyVendorsPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
         <MetricBox
-          label="Verified Shops"
-          val={summary.verified}
-          sub="Active Nodes"
-          icon={ShieldCheck}
-          color="text-emerald-600 bg-emerald-50"
+          label="Total Vendor Shops"
+          val={summary.totalShops}
+          sub="कुल वेंडर शॉप बना"
+          icon={Store}
+          color="text-indigo-600 bg-indigo-50"
         />
         <MetricBox
-          label="Pending Audit"
-          val={summary.pending}
-          sub="Awaiting Approval"
+          label="Pending Vendors"
+          val={summary.pendingCount}
+          sub="पेंडिंग वेंडर"
           icon={Clock}
           color="text-amber-600 bg-amber-50"
         />
         <MetricBox
-          label="External Website"
-          val={summary.externalCount}
-          sub="Via Referral ID"
+          label="External Websites"
+          val={summary.externalWebsitesCount}
+          sub={`${summary.externalVendorsCount} Synced Vendors`}
           icon={Globe}
           color="text-blue-600 bg-blue-50"
+        />
+        <MetricBox
+          label="Verified Vendors"
+          val={summary.verifiedCount}
+          sub="वेरीफाई वेंडर"
+          icon={ShieldCheck}
+          color="text-emerald-600 bg-emerald-50"
         />
         <MetricBox
           label="Verified Yield"

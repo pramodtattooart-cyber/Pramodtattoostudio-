@@ -58,6 +58,7 @@ import {
   type ReferralCommissionConfig,
 } from '@/lib/referral-system';
 import { resolveVendorSubscription } from '@/lib/vendor-subscription';
+import { computeVendorStats, isVendorVerifiedStatus, mergeAgentVendors } from '@/lib/vendor-stats';
 
 function parseDateMs(val: any): number {
   if (!val) return 0;
@@ -127,12 +128,21 @@ export default function ReferralPage() {
     [db, user]
   );
 
+  const referredVendorsTrackQuery = useMemo(
+    () =>
+      db && user
+        ? query(collection(db, 'workers', user.uid, 'referred_vendors'), limit(200))
+        : null,
+    [db, user]
+  );
+
   const { data: profile, loading } = useDoc<any>(profileRef);
   const { data: rawReferralConfig } = useDoc<any>(referralConfigRef);
   const { data: rawCandReferrals, loading: candReferralsLoading } = useCollection<any>(candReferralsQuery);
   const { data: rawCandCommissions } = useCollection<any>(candCommissionsQuery);
   const { data: rawPayouts } = useCollection<any>(payoutsQuery);
   const { data: rawVendors, loading: vendorsLoading } = useCollection<any>(vendorsQuery);
+  const { data: rawReferredTrackRows } = useCollection<any>(referredVendorsTrackQuery);
 
   const referralConfig: ReferralCommissionConfig = useMemo(() => {
     if (!rawReferralConfig) return DEFAULT_REFERRAL_CONFIG;
@@ -323,8 +333,13 @@ export default function ReferralPage() {
     };
   }, [rawCandReferrals, rawCandCommissions, rawPayouts, profile]);
 
+  const mergedVendors = useMemo(
+    () => mergeAgentVendors(rawVendors || [], rawReferredTrackRows || []),
+    [rawVendors, rawReferredTrackRows]
+  );
+
   const referredVendors = useMemo(() => {
-    const sorted = [...(rawVendors || [])].sort(
+    const sorted = [...mergedVendors].sort(
       (a, b) => parseDateMs(b.createdAt || b.updatedAt) - parseDateMs(a.createdAt || a.updatedAt)
     );
     const term = searchTerm.trim().toLowerCase();
@@ -346,23 +361,23 @@ export default function ReferralPage() {
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(term))
     );
-  }, [rawVendors, searchTerm]);
+  }, [mergedVendors, searchTerm]);
 
   const vendorStats = useMemo(() => {
-    const list = rawVendors || [];
-    const verified = list.filter((v) => isVendorVerified(v.status)).length;
-    const externalSynced = list.filter((v) => v.syncedFromExternal).length;
-    const totalCommission = list.reduce(
-      (sum, v) => sum + (isVendorVerified(v.status) ? Number(v.commission || 0) : 0),
+    const base = computeVendorStats(mergedVendors);
+    const totalCommission = mergedVendors.reduce(
+      (sum, v) => sum + (isVendorVerifiedStatus(v.status) ? Number(v.commission || 0) : 0),
       0
     );
     return {
-      total: list.length,
-      verified,
-      externalSynced,
+      total: base.totalShops,
+      pending: base.pendingCount,
+      verified: base.verifiedCount,
+      externalSynced: base.externalVendorsCount,
+      externalWebsitesCount: base.externalWebsitesCount,
       totalCommission,
     };
-  }, [rawVendors]);
+  }, [mergedVendors]);
 
   const copyCode = (codeToCopy: string) => {
     if (!codeToCopy) return;
@@ -902,17 +917,41 @@ export default function ReferralPage() {
                 <div className="py-20 flex justify-center">
                   <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
                 </div>
-              ) : referredVendors.length === 0 ? (
-                <div className="py-20 px-6 text-center space-y-3">
-                  <Inbox className="h-12 w-12 text-slate-300 mx-auto" />
-                  <p className="text-base font-black text-slate-800 uppercase">अभी कोई वेंडर रेफरल नहीं आया है</p>
-                  <p className="text-xs font-bold text-slate-500 max-w-md mx-auto">
-                    अपना Referral ID (<span className="text-indigo-700">{primaryReferralId}</span>) दूसरी वेबसाइट पर डालते ही वेंडर का नाम, मोबाइल, पता और पूरा डिटेल यहां अपने आप शो हो जाएगा।
-                  </p>
-                </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-6 pt-5">
+                    <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-indigo-700">Total Vendor Shops</p>
+                      <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{vendorStats.total}</p>
+                      <p className="text-[10px] font-bold text-indigo-600">कुल वेंडर शॉप बना</p>
+                    </div>
+                    <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-3.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-amber-700">Pending Vendors</p>
+                      <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{vendorStats.pending}</p>
+                      <p className="text-[10px] font-bold text-amber-700">पेंडिंग वेंडर</p>
+                    </div>
+                    <div className="rounded-2xl bg-blue-50/80 border border-blue-200 p-3.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">External Websites</p>
+                      <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{vendorStats.externalWebsitesCount}</p>
+                      <p className="text-[10px] font-bold text-blue-700">{vendorStats.externalSynced} Synced Vendors</p>
+                    </div>
+                    <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-3.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Verified Vendors</p>
+                      <p className="text-2xl font-black text-slate-900 mt-0.5 tabular-nums">{vendorStats.verified}</p>
+                      <p className="text-[10px] font-bold text-emerald-700">वेरीफाई वेंडर</p>
+                    </div>
+                  </div>
+                  {referredVendors.length === 0 ? (
+                    <div className="py-16 px-6 text-center space-y-3">
+                      <Inbox className="h-12 w-12 text-slate-300 mx-auto" />
+                      <p className="text-base font-black text-slate-800 uppercase">अभी कोई वेंडर रेफरल नहीं आया है</p>
+                      <p className="text-xs font-bold text-slate-500 max-w-md mx-auto">
+                        अपना Referral ID (<span className="text-indigo-700">{primaryReferralId}</span>) दूसरी वेबसाइट पर डालते ही वेंडर का नाम, मोबाइल, पता और पूरा डिटेल यहां अपने आप शो हो जाएगा।
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <Table>
                     <TableHeader className="bg-slate-50/70">
                       <TableRow className="border-slate-100 hover:bg-transparent">
                         <TableHead className="px-6 py-4 font-black uppercase text-[10px] tracking-widest text-slate-500">
@@ -1033,6 +1072,8 @@ export default function ReferralPage() {
                       })}
                     </TableBody>
                   </Table>
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>

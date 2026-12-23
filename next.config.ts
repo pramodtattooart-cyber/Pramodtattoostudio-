@@ -33,14 +33,14 @@ export default function nextConfig(phase: string): NextConfig {
       pagesBufferLength: 1,
     },
     experimental: {
-      webpackMemoryOptimizations: false,
+      webpackMemoryOptimizations: true,
       webpackBuildWorker: false,
       parallelServerCompiles: false,
       parallelServerBuildTraces: false,
       serverMinification: false,
       preloadEntriesOnStart: false,
-      cpus: 4,
-      staticGenerationMaxConcurrency: 4,
+      cpus: 1,
+      staticGenerationMaxConcurrency: 2,
       optimizePackageImports: [
         'lucide-react',
         'recharts',
@@ -73,10 +73,8 @@ export default function nextConfig(phase: string): NextConfig {
         // Keep webpack dev cache bounded in memory instead of writing large pack files to RAM-backed tmpfs.
         config.cache = { type: 'memory', maxGenerations: 1 };
       } else {
-        // Bound webpack memory generations during production builds while letting Next persist .next/cache on disk.
-        if (config.cache && typeof config.cache === 'object') {
-          config.cache.maxMemoryGenerations = 1;
-        }
+        // Avoid writing large webpack pack caches to RAM-backed tmpfs inside 4GB swapless containers.
+        config.cache = false;
       }
       if (isServer) {
         // Client Firebase SDK is never executed with gRPC on the server;
